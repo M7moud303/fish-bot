@@ -236,6 +236,27 @@ data class StepNote(
     }
 }
 
+/**
+ * One farm inside a mode: a taught event row, played in turn, with its own ceiling for the day.
+ *
+ * A mode used to hold one play block, so a mode meant one event set. He works the other way round: he teaches
+ * events as rows, then wants a set of them played one after another - and a second taught block inside the mode
+ * would mean teaching the same event twice. So a farm names a row by id, and the row's own steps are what plays.
+ *
+ * [ceiling] is this farm's own limit for the day, separate from the mode's: a mode that holds three farms may
+ * play thirty rounds across them, ten of one. It is his safety number, never the game's cap, and it is clamped
+ * the way every other ceiling in the catalogue is.
+ */
+data class ModeFarm(
+    val rowId: String,
+    val ceiling: Int = DEFAULT_FARM_CEILING
+) {
+    companion object {
+        /** The same ceiling a mode has when he has not said otherwise. */
+        const val DEFAULT_FARM_CEILING = 30
+    }
+}
+
 data class ModeEntry(
     val mode: GameMode,
     val path: List<FlowStep> = emptyList(),
@@ -268,7 +289,12 @@ data class ModeEntry(
      * picture, and nothing that reads it may treat that as an error. It is one per mode, the latest
      * confirmation, because the screen a farm ends on changes with the stage.
      */
-    val drainedFrame: String? = null
+    val drainedFrame: String? = null,
+    /**
+     * The farms this mode plays in turn, in his order. Empty is a mode that plays its own play block, which is
+     * every mode until he names a row - so an old file, and every mode that never had farms, behaves as before.
+     */
+    val farms: List<ModeFarm> = emptyList()
 ) {
     /** Somebody other than him can see this mode happen: see [GameMode.visibility]. */
     val seenByOthers: Boolean get() = mode.seenByOthers
@@ -513,8 +539,57 @@ object ModeCatalogue {
             // His own file first, then the game's list: a mode that repeats is a property of the
             // mode, not of the account that taught it, but a stored rule is the later word.
             runs = runsRule(own?.optJSONObject("runs")) ?: mode.runs,
-            drainedFrame = own?.optString("drainedFrame")?.takeIf { it.isNotBlank() }
+            drainedFrame = own?.optString("drainedFrame")?.takeIf { it.isNotBlank() },
+            farms = farms(own?.optJSONArray("farms"))
         )
+    }
+
+    /**
+     * The farms a mode's file names, in his order.
+     *
+     * A farm with no row id is dropped rather than kept as a blank: it can name nothing, and a mode that kept it
+     * would spend a turn on nothing. The same row twice is dropped the second time, because the same event set
+     * played twice in one turn is a ceiling spent twice on the same screen.
+     */
+    internal fun farms(array: JSONArray?): List<ModeFarm> {
+        if (array == null) return emptyList()
+        val out = ArrayList<ModeFarm>()
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val row = o.optString("row").trim()
+            if (row.isBlank() || out.any { it.rowId == row }) continue
+            val ceiling = o.optInt("ceiling", ModeFarm.DEFAULT_FARM_CEILING)
+            out.add(ModeFarm(row, ceiling.coerceIn(1, MAX_RUN_CEILING)))
+        }
+        return out
+    }
+
+    /**
+     * Writes a mode's farms, in his order, and returns true when written.
+     *
+     * A farm that names a row which is not on the phone is written anyway: the row may come back with a restore,
+     * and the page is where a missing one is said. The run skips it, and skipping it here would quietly edit his
+     * mode the moment a restore is in progress.
+     */
+    fun setFarms(
+        context: Context,
+        modeId: String,
+        farms: List<ModeFarm>,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        if (modeId.isBlank()) return false
+        val json = read(context, modeId, accountId) ?: JSONObject()
+        val array = JSONArray()
+        for (farm in farms) {
+            if (farm.rowId.isBlank()) continue
+            array.put(
+                JSONObject()
+                    .put("row", farm.rowId)
+                    .put("ceiling", farm.ceiling.coerceIn(1, MAX_RUN_CEILING))
+            )
+        }
+        if (array.length() == 0) json.remove("farms") else json.put("farms", array)
+        return write(context, modeId, accountId, json)
     }
 
     /**
