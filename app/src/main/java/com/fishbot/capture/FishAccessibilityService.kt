@@ -461,7 +461,7 @@ class FishAccessibilityService : AccessibilityService() {
                     // what makes a build the profile does not name a teach that works, instead of one
                     // where every press is refused as a press outside the game.
                     com.fishbot.record.AutoRecord.learnGamePackage(this, event.packageName?.toString())
-                    EventRecorder.onTap(bounds.exactCenterX(), bounds.exactCenterY())
+                    EventRecorder.onTap(bounds.exactCenterX(), bounds.exactCenterY(), TapSource.CLICK)
                     if (EventRecorder.isIdentityCapture) {
                         val saved = EventRecorder.finishIdentity(this)
                         stopTapCapture()
@@ -513,7 +513,7 @@ class FishAccessibilityService : AccessibilityService() {
                 val scaleY = resources.displayMetrics.heightPixels.toFloat() / after.height.coerceAtLeast(1)
                 RecordDiag.diffsAccepted++
                 LiveStatus.onStepSaved()
-                EventRecorder.onTap(result.x * scale, result.y * scaleY)
+                EventRecorder.onTap(result.x * scale, result.y * scaleY, TapSource.DIFF)
                 // A mechanism line as well: the teach press that landed, not a fault.
                 AppLog.write(this, AppLog.Lens.MECHANISM, "tap from screen change at ${result.x},${result.y}")
             } else {

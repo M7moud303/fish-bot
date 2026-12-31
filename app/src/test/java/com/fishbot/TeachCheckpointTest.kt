@@ -3,6 +3,7 @@ package com.fishbot
 import androidx.test.core.app.ApplicationProvider
 import com.fishbot.record.AutoRecord
 import com.fishbot.record.EventRecorder
+import com.fishbot.record.TapSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,11 +29,11 @@ class TeachCheckpointTest {
         EventRecorder.start()
         var asked = 0
         EventRecorder.onTapLanded = { asked++ }
-        EventRecorder.onTap(10f, 10f)
-        EventRecorder.onTap(400f, 700f)
+        EventRecorder.onTap(10f, 10f, TapSource.CLICK)
+        EventRecorder.onTap(400f, 700f, TapSource.CLICK)
         assertEquals("two taps far apart are two steps", 2, asked)
         // The same press reported twice by two signals is one step, and must not checkpoint twice.
-        EventRecorder.onTap(400f, 700f)
+        EventRecorder.onTap(400f, 700f, TapSource.DIFF)
         assertEquals("a merged press is not a new step", 2, asked)
         EventRecorder.onTapLanded = null
     }
@@ -41,7 +42,7 @@ class TeachCheckpointTest {
     fun theDraftIsWrittenAtomicallyAndReadsBack() {
         val app = app()
         EventRecorder.start()
-        EventRecorder.onTap(11f, 12f)
+        EventRecorder.onTap(11f, 12f, TapSource.CLICK)
         val target = AutoRecord.RecordTarget(isRow = true, id = "ev-1", side = "path", name = "حدث")
         AutoRecord.writeDraft(app, target, EventRecorder.tapsSnapshot())
         val file = AutoRecord.draftFile(app)

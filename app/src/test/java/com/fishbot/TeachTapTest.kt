@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import com.fishbot.record.EventRecorder
+import com.fishbot.record.TapSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -83,7 +84,7 @@ class TeachTapTest {
         for (i in 1..3) {
             recorder.onFrame(markedFrame(i, framePoints), System.currentTimeMillis(), 3f)
             Thread.sleep(4)
-            recorder.onTap(screenPoints[i - 1].first, screenPoints[i - 1].second)
+            recorder.onTap(screenPoints[i - 1].first, screenPoints[i - 1].second, TapSource.CLICK)
             Thread.sleep(4)
         }
         // A frame from after the last press: no step may take its picture from this one.
@@ -117,7 +118,7 @@ class TeachTapTest {
         val framePoints = points.map { (x, y) -> (x / 3f) to (y / 3f) }
         recorder.onFrame(markedFrame(1, framePoints), System.currentTimeMillis(), 3f)
         Thread.sleep(4)
-        recorder.onTap(points[0].first, points[0].second)
+        recorder.onTap(points[0].first, points[0].second, TapSource.CLICK)
 
         val startedAt = EventRecorder::class.java.getDeclaredField("startedAt").apply { isAccessible = true }
         // The same clock the recorder stamps and compares on: a duration, not a date.
@@ -143,9 +144,9 @@ class TeachTapTest {
         val framePoints = points.map { (x, y) -> (x / 3f) to (y / 3f) }
         recorder.onFrame(markedFrame(1, framePoints), System.currentTimeMillis(), 3f)
         Thread.sleep(4)
-        recorder.onTap(points[0].first, points[0].second)
+        recorder.onTap(points[0].first, points[0].second, TapSource.CLICK)
         Thread.sleep(4)
-        recorder.onTap(points[1].first, points[1].second)
+        recorder.onTap(points[1].first, points[1].second, TapSource.CLICK)
         val steps = recorder.stop()
 
         assertTrue("two presses, two steps", steps.size >= 2)
@@ -164,7 +165,7 @@ class TeachTapTest {
             Thread.sleep(4)
         }
         // Screen pixels, as the accessibility service reports them: 3x the frame.
-        recorder.onTap(900f, 600f)
+        recorder.onTap(900f, 600f, TapSource.CLICK)
         val steps = recorder.stop()
 
         assertTrue("no step came back", steps.isNotEmpty())
@@ -180,5 +181,41 @@ class TeachTapTest {
         assertFalse("the step is marked fragile: ${step.anchorNote}", step.fragile)
         step.crop?.recycle()
         step.mask?.recycle()
+    }
+
+    @Test
+    fun aDoublePressOnOneButtonIsTwoSteps() {
+        // Two real presses of the same button, 200ms apart, both seen by the same signal. Merged, this taught one step
+        // with presses=2, and the run then pressed once where the game needs two: it did not advance, the next step
+        // failed, and the row was benched with the fault in the teaching.
+        val recorder = EventRecorder
+        recorder.start()
+        val x = 450f
+        val y = 600f
+        recorder.onFrame(markedFrame(1, listOf((x / 3f) to (y / 3f))), System.currentTimeMillis(), 3f)
+        Thread.sleep(4)
+        recorder.onTap(x, y, TapSource.DIFF)
+        Thread.sleep(200)
+        recorder.onTap(x, y, TapSource.DIFF)
+        val steps = recorder.stop()
+
+        assertEquals("two presses on one button are two steps", 2, steps.size)
+    }
+
+    @Test
+    fun onePressSeenByBothSignalsIsOneStep() {
+        // The case the merge exists for: the clicked node and the screen diff, 200ms apart, on the same button.
+        val recorder = EventRecorder
+        recorder.start()
+        val x = 450f
+        val y = 600f
+        recorder.onFrame(markedFrame(1, listOf((x / 3f) to (y / 3f))), System.currentTimeMillis(), 3f)
+        Thread.sleep(4)
+        recorder.onTap(x, y, TapSource.CLICK)
+        Thread.sleep(200)
+        recorder.onTap(x, y, TapSource.DIFF)
+        val steps = recorder.stop()
+
+        assertEquals("one press reported by two signals is one step", 1, steps.size)
     }
 }

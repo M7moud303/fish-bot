@@ -2,6 +2,7 @@ package com.fishbot
 
 import android.graphics.Bitmap
 import com.fishbot.record.EventRecorder
+import com.fishbot.record.TapSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,8 +30,8 @@ class TeachTapsLockTest {
             System.currentTimeMillis(),
             3f
         )
-        recorder.onTap(450f, 600f)
-        recorder.onTap(750f, 600f)
+        recorder.onTap(450f, 600f, TapSource.CLICK)
+        recorder.onTap(750f, 600f, TapSource.CLICK)
 
         val taken = recorder.takeTaps()
 
@@ -47,11 +48,11 @@ class TeachTapsLockTest {
             System.currentTimeMillis(),
             3f
         )
-        recorder.onTap(450f, 600f)
+        recorder.onTap(450f, 600f, TapSource.CLICK)
         recorder.takeTaps()
 
         // The second teach's first press: it must not be wiped by the first one finishing.
-        recorder.onTap(750f, 600f)
+        recorder.onTap(750f, 600f, TapSource.CLICK)
         val second = recorder.takeTaps()
 
         assertEquals(1, second.size)

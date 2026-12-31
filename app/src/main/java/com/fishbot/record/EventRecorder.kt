@@ -21,6 +21,18 @@ import java.util.ArrayDeque
  * groups repeated taps into one repeating step, and writes the whole thing in the format the flow
  * engine already reads.
  */
+/**
+ * Which signal reported a press.
+ *
+ * Two sources end on [EventRecorder.onTap]: the clicked node the accessibility service hears (`TYPE_VIEW_CLICKED`)
+ * and the screen diff after the finger lifts. They are different by nature, so one press of each within the dedupe
+ * window is one press seen twice - the case the merge exists for. Two presses from the same source are two presses
+ * of the same button: merged, a double press was taught as one step, and the run then pressed once into a place
+ * that needs two - the game did not advance, the next step failed, and the row was benched with the fault in the
+ * teaching rather than in the picture.
+ */
+enum class TapSource { CLICK, DIFF }
+
 object EventRecorder {
 
     /**
@@ -126,7 +138,12 @@ object EventRecorder {
          * Why the picture was not kept, when it was not: our own window sat inside the crop.
          * [StepPicture.OWN_BUBBLE] or [StepPicture.OWN_PANEL], and empty when a picture was kept.
          */
-        val pictureRefused: String = ""
+        val pictureRefused: String = "",
+        /**
+         * Which signal reported this press. Two presses of one source are two presses; a press of each is one press
+         * seen twice - [samePress] is the rule.
+         */
+        val source: TapSource = TapSource.CLICK
     )
 
     /**
@@ -358,6 +375,25 @@ object EventRecorder {
     private const val BUBBLE_EDGE_PX = 2
 
     /** The same press seen by two signals inside this window and this distance is one press. */
+    /**
+     * Whether two reports are one press seen twice.
+     *
+     * Time and distance alone were not enough: they are the same for a press of each signal - which is one press -
+     * and for two presses of the same signal, which are two presses of one button. A double press merged into one
+     * step taught a path that presses once where the game needs two.
+     */
+    fun samePress(
+        lastTs: Long,
+        lastX: Float,
+        lastY: Float,
+        lastSource: TapSource,
+        now: Long,
+        x: Float,
+        y: Float,
+        source: TapSource
+    ): Boolean = lastSource != source && now - lastTs < DEDUPE_MS &&
+        kotlin.math.abs(lastX - x) < DEDUPE_PX && kotlin.math.abs(lastY - y) < DEDUPE_PX
+
     private const val DEDUPE_MS = 250L
     private const val DEDUPE_PX = 60f
 
@@ -532,7 +568,7 @@ object EventRecorder {
     }
 
     /** One press must never become two steps, whichever signal reported it first. */
-    fun onTap(x: Float, y: Float) {
+    fun onTap(x: Float, y: Float, source: TapSource) {
         if (!active || autoStopped) return
         // A press the bot makes is not a step he taught.
         //
@@ -568,9 +604,7 @@ object EventRecorder {
         val now = System.currentTimeMillis()
         synchronized(tapsLock) {
             val last = taps.lastOrNull()
-            if (last != null && now - last.ts < DEDUPE_MS &&
-                kotlin.math.abs(last.x - x) < DEDUPE_PX && kotlin.math.abs(last.y - y) < DEDUPE_PX
-            ) {
+            if (last != null && samePress(last.ts, last.x, last.y, last.source, now, x, y, source)) {
                 // One press seen twice by two signals, not two presses: the step keeps a count and
                 // says so, so he can see that a press was merged. The count belongs to that press,
                 // not to the session: a running total was attached to every later step as well, so
@@ -706,7 +740,8 @@ object EventRecorder {
                 Tap(
                     now, x, y, crop, scale, before, frameTs, frameAgeMs = cropAgeMs,
                     frameW = frameW, frameH = frameH, label = label, screen = screen, bubble = bubble,
-                    pressCropX = pressCropX, pressCropY = pressCropY, pictureRefused = pictureRefused
+                    pressCropX = pressCropX, pressCropY = pressCropY, pictureRefused = pictureRefused,
+                    source = source
                 )
             )
         }
