@@ -2998,31 +2998,6 @@ class HomeActivity : Activity(), PageHost {
      * Home no longer has a page beside it to swipe into, so the events page is opened the way every
      * other sub-page is - as a window standing on home, closed by the back button or a swipe back.
      */
-    /** One choice inside an open selector. */
-    private fun optionRow(text: String, onTap: (() -> Unit)?): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-            background = surface()
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            // A null tap makes the row a label: nothing to press, nothing to open.
-            isClickable = onTap != null
-            if (onTap != null) setOnClickListener { onTap() }
-        }
-        row.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(6) }
-        row.addView(
-            TextView(this).apply {
-                this.text = text
-                setTextColor(getColor(dev.glasskit.R.color.label))
-                IosTypography.apply(this, Style.BODY)
-            }
-        )
-        return row
-    }
-
     /**
      * Every event inside one key, the same shape as the account selector: one full-width row that
      * opens the whole list in place and folds back when an event is picked. No stacked cards.
