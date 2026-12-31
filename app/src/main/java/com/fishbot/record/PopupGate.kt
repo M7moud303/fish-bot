@@ -193,10 +193,27 @@ object PopupGate {
      * carries: the refusal is here rather than only at the caller, so a second call site cannot skip
      * it the way the tap gate's clearance cannot be skipped.
      */
-    fun find(nodes: List<TreeSnapshot.Node>, screenWidth: Int, screenHeight: Int): TreeSnapshot.Node? {
+    fun find(
+        nodes: List<TreeSnapshot.Node>,
+        screenWidth: Int,
+        screenHeight: Int,
+        /**
+         * How many clickable nodes the whole tree held, from [TreeSnapshot.clickableCount].
+         *
+         * Not `nodes.count { it.clickable }`, which is a different number and a smaller one: the walk
+         * stores a node only when it carries words, and counts a clickable node with no words in its
+         * verdict alone - so a dialog whose second button is drawn (this game draws its screens) read as
+         * a screen with exactly one clickable thing, and the confirm rule below pressed «تم» beside a
+         * cancel it could not see. The rule is the app's own words: "a confirm beside anything else is a
+         * choice, and a choice is his to make". Negative keeps the old count for a caller with no tree
+         * verdict in hand.
+         */
+        clickables: Int = -1
+    ): TreeSnapshot.Node? {
         blockedConfirm = ""
         blockedConfirmAlone = false
-        lastClickables = nodes.count { it.clickable }
+        val clickableCount = if (clickables >= 0) clickables else nodes.count { it.clickable }
+        lastClickables = clickableCount
         if (screenWidth <= 0 || screenHeight <= 0) return null
         if (purchaseOffered(nodes)) return null
         // Asked before any close or confirm word is looked at: a dialog that spends is not a popup, however
@@ -227,8 +244,7 @@ object PopupGate {
             blockedConfirmAlone = true
             return null
         }
-        val clickables = nodes.count { it.clickable }
-        if (clickables != 1) {
+        if (clickableCount != 1) {
             // Said out loud for the log: a stopped run should say it saw a confirm it would not take.
             blockedConfirm = confirms[0].text.trim()
             blockedConfirmAlone = false

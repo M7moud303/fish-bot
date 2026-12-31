@@ -229,4 +229,25 @@ class PopupGateTest {
         val confirm = node("تم", left = 600)
         assertTrue(PopupGate.find(listOf(close, confirm), w, h) === close)
     }
+
+    @Test
+    fun aConfirmBesideADrawnButtonIsAChoiceAndIsRefused() {
+        // The tree counted two clickables; only the one carrying words was stored. The rule asks whether the
+        // confirm is the only clickable thing on the screen, and it was answered from the stored list - so a
+        // dialog with a written «تم» and a drawn cancel read as "one clickable" and the gate pressed confirm.
+        val nodes = listOf(node("تم"))
+        assertNull(
+            "the confirm was taken on a screen with a second, drawn button",
+            PopupGate.find(nodes, w, h, clickables = 2)
+        )
+        assertEquals("and it says which confirm it refused", "تم", PopupGate.blockedConfirm)
+        assertFalse(PopupGate.blockedConfirmAlone)
+    }
+
+    @Test
+    fun aTreeWithOneClickableIsStillOneClickable() {
+        // The other side: the count agrees with the stored list, so the confirm stands.
+        assertEquals("تم", PopupGate.find(listOf(node("تم")), w, h, clickables = 1)?.text)
+        assertEquals("", PopupGate.blockedConfirm)
+    }
 }

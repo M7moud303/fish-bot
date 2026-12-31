@@ -2285,7 +2285,11 @@ class FlowRunner(
         val popup = PopupGate.find(
             nodes,
             (lastScreenWidth * scaleX).toInt(),
-            (lastScreenHeight * scaleY).toInt()
+            (lastScreenHeight * scaleY).toInt(),
+            // The tree's own count of clickable nodes, not the count of the ones that carry words: a
+            // button drawn as an image is clickable and stored nowhere, and counting the stored list made
+            // a two-button dialog read as a screen with one button - the confirm rule's whole condition.
+            com.fishbot.capture.TreeSnapshot.clickableCount
         )
         // The cap's own words are that past this the screen is the popup, not a step - and until now
         // nothing said so: the check sat above this line and returned false, so the run went on looking
@@ -2320,7 +2324,14 @@ class FlowRunner(
                 return true
             }
             if (PopupGate.blockedConfirm.isNotEmpty()) {
+                // And it is a stop, not a note in the log. The gate refused a confirm on a screen that
+                // holds other buttons, which is a dialog asking him to choose; carrying on left the run
+                // looking for a step under that dialog, the step timed out, and the row took the blame
+                // for a screen it never reached. POPUP_ABOVE is the reason for exactly this: something
+                // is over the game, the app will not press it, and one press of his closes it.
                 log("شفت «${PopupGate.blockedConfirm}» ومعاها زراير تانية — مش هدوس عليها")
+                abort(StopWhy.POPUP_ABOVE)
+                return true
             }
             return false
         }
