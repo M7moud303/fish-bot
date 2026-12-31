@@ -29,8 +29,11 @@ data class QueueMember(
      * When the app last handed this event to a run, wall clock, 0 when it never has. This is the
      * app's own record of what it did, not the game's counter: the game may well hand out more
      * attempts today, so nothing here may be read as "the day is spent".
+     *
+     * Named after its source, [FlowState.playedAt], which is also the stamp [HoldPolicy] compares a finish against.
+     * The row's `stats.lastRunAt` is a different fact under the old shared name: when the result was recorded.
      */
-    val lastRunAt: Long = 0L
+    val playedAt: Long = 0L
 )
 
 /** One look at the screen: what can be played now, and what was asked for but is not there. */
@@ -182,7 +185,7 @@ class EventQueue(
             // from the start of the run that finished, or a long run spends the whole hold before it ends.
             val held = holdOf?.invoke(member)
             val hold = held?.ms ?: skipIfPlayedWithin
-            val since = held?.from ?: member.lastRunAt
+            val since = held?.from ?: member.playedAt
             if (onlyId == null && hold > 0 && since > 0 &&
                 now - since < hold
             ) {
@@ -212,7 +215,7 @@ class EventQueue(
         // event eventually gets played. The sort is stable, so equal stamps keep his order - on a
         // fresh install, where every stamp is zero, nothing he taught first jumps the queue.
         // Only what will run is sorted: missing, benched and cooling are reports, not a run order.
-        val ordered = queue.sortedBy { it.lastRunAt }
+        val ordered = queue.sortedBy { it.playedAt }
         return QueueScan(ordered, missing, missingIds, benched, broken, cooling, coolingIds, complete, blind)
     }
 

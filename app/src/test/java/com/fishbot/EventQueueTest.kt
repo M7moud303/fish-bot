@@ -98,7 +98,7 @@ class EventQueueTest {
     @Test
     fun anEventPlayedTwoMinutesAgoWaitsOutTheCooldown() {
         val now = 1_000_000L
-        val recent = QueueMember("a", "a", "/tmp/a.png", lastRunAt = now - 2 * 60_000L)
+        val recent = QueueMember("a", "a", "/tmp/a.png", playedAt = now - 2 * 60_000L)
         val queue = EventQueue(listOf(recent, member("b")))
         val scan = queue.scan(present = { true }, now = now, skipIfPlayedWithin = 30 * 60_000L)
         assertEquals(listOf("b"), scan.queue.map { it.id })
@@ -111,7 +111,7 @@ class EventQueueTest {
     @Test
     fun theSameEventIsOfferedOnceTheCooldownHasPassed() {
         val now = 1_000_000L
-        val older = QueueMember("a", "a", "/tmp/a.png", lastRunAt = now - 31 * 60_000L)
+        val older = QueueMember("a", "a", "/tmp/a.png", playedAt = now - 31 * 60_000L)
         val queue = EventQueue(listOf(older))
         val scan = queue.scan(present = { true }, now = now, skipIfPlayedWithin = 30 * 60_000L)
         assertEquals(listOf("a"), scan.queue.map { it.id })
@@ -123,7 +123,7 @@ class EventQueueTest {
         // The cooldown is the app's pacing. It never overrides his own pick, or asking for one event
         // by name right after playing it would wait out half an hour on an empty screen.
         val now = 1_000_000L
-        val justPlayed = QueueMember("a", "a", "/tmp/a.png", lastRunAt = now - 60_000L)
+        val justPlayed = QueueMember("a", "a", "/tmp/a.png", playedAt = now - 60_000L)
         val queue = EventQueue(listOf(justPlayed), onlyId = "a")
         val scan = queue.scan(present = { true }, now = now, skipIfPlayedWithin = 30 * 60_000L)
         assertEquals(listOf("a"), scan.queue.map { it.id })
@@ -137,9 +137,9 @@ class EventQueueTest {
         // and the cooldown never shook it for someone who plays once a day.
         val queue = EventQueue(
             listOf(
-                QueueMember("a", "a", "/tmp/a.png", lastRunAt = 0L),
-                QueueMember("b", "b", "/tmp/b.png", lastRunAt = 900_000L),
-                QueueMember("c", "c", "/tmp/c.png", lastRunAt = 300_000L)
+                QueueMember("a", "a", "/tmp/a.png", playedAt = 0L),
+                QueueMember("b", "b", "/tmp/b.png", playedAt = 900_000L),
+                QueueMember("c", "c", "/tmp/c.png", playedAt = 300_000L)
             )
         )
         val scan = queue.scan(present = { true })
@@ -161,8 +161,8 @@ class EventQueueTest {
         // taught so the lines do not shuffle between looks.
         val queue = EventQueue(
             listOf(
-                QueueMember("a", "a", "/tmp/a.png", lastRunAt = 900_000L),
-                QueueMember("b", "b", "/tmp/b.png", benched = true, lastRunAt = 0L),
+                QueueMember("a", "a", "/tmp/a.png", playedAt = 900_000L),
+                QueueMember("b", "b", "/tmp/b.png", benched = true, playedAt = 0L),
                 member("c"),
                 member("d")
             )
@@ -233,14 +233,14 @@ class EventQueueTest {
         // An event that failed did not do well, and holding it for the same half hour is how a broken
         // step got to look like an event that was never offered.
         val now = 1_000_000L
-        val clean = QueueMember("clean", "clean", "/tmp/clean.png", lastRunAt = now - 60_000L)
-        val failed = QueueMember("failed", "failed", "/tmp/failed.png", lastRunAt = now - 60_000L)
+        val clean = QueueMember("clean", "clean", "/tmp/clean.png", playedAt = now - 60_000L)
+        val failed = QueueMember("failed", "failed", "/tmp/failed.png", playedAt = now - 60_000L)
         val queue = EventQueue(listOf(clean, failed))
         val scan = queue.scan(
             present = { true },
             now = now,
             skipIfPlayedWithin = 30 * 60_000L,
-            holdOf = { m -> com.fishbot.record.HoldPolicy.Held(if (m.id == "failed") 0L else 30 * 60_000L, m.lastRunAt) }
+            holdOf = { m -> com.fishbot.record.HoldPolicy.Held(if (m.id == "failed") 0L else 30 * 60_000L, m.playedAt) }
         )
         assertEquals("the one that failed is offered again at once", listOf("failed"), scan.queue.map { it.id })
         assertEquals("the one that finished cleanly waits", listOf("clean"), scan.cooling)
@@ -252,12 +252,12 @@ class EventQueueTest {
         // start, a 35-minute run had spent the whole hold before it ended, and the next sweep walked straight back
         // into the event it had just finished - which is the one thing the hold exists to stop.
         val now = 1_000_000L
-        val long = QueueMember("long", "long", "/tmp/long.png", lastRunAt = now - 40 * 60_000L)
+        val long = QueueMember("long", "long", "/tmp/long.png", playedAt = now - 40 * 60_000L)
         val queue = EventQueue(listOf(long))
         val scan = queue.scan(
             present = { true },
             now = now,
-            holdOf = { m -> com.fishbot.record.HoldPolicy.held(now - 5 * 60_000L, m.lastRunAt) }
+            holdOf = { m -> com.fishbot.record.HoldPolicy.held(now - 5 * 60_000L, m.playedAt) }
         )
         assertEquals("the event it just finished is not offered again", emptyList<String>(), scan.queue.map { it.id })
         assertEquals("it is cooling", listOf("long"), scan.cooling)
@@ -313,7 +313,7 @@ class EventQueueTest {
     fun withoutAPerMemberHoldNothingChanges() {
         // Every call site that has no answer to give keeps the behaviour it had: one hold for all.
         val now = 1_000_000L
-        val recent = QueueMember("a", "a", "/tmp/a.png", lastRunAt = now - 60_000L)
+        val recent = QueueMember("a", "a", "/tmp/a.png", playedAt = now - 60_000L)
         val queue = EventQueue(listOf(recent, member("b")))
         val scan = queue.scan(present = { true }, now = now, skipIfPlayedWithin = 30 * 60_000L)
         assertEquals(listOf("b"), scan.queue.map { it.id })

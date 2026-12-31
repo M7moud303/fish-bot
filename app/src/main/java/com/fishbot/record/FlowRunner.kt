@@ -1990,7 +1990,7 @@ class FlowRunner(
                     entry = event.entry,
                     broken = event.broken,
                     benched = EventStore.isBenched(context, event.id),
-                    lastRunAt = state.playedAt(event.id)
+                    playedAt = state.playedAt(event.id)
                 )
             }
         return EventQueue(members, onlyId = onlyEventId)
@@ -2467,7 +2467,7 @@ class FlowRunner(
             // is its one-line wire.
             // The row's own finish, not the day's word: the word rolls at midnight and the hold was
             // read off it, so a run that crossed midnight walked back into what it had just finished.
-            holdOf = { member -> HoldPolicy.held(state.finishedAt(member.id), member.lastRunAt) },
+            holdOf = { member -> HoldPolicy.held(state.finishedAt(member.id), member.playedAt) },
             // The events he ticked in the list, counted against the events this run actually has. Null
             // when he ticked none, which is every event - and also when the rows he ticked are gone, so
             // a selection that shrank to nothing plays everything instead of playing nothing. A run

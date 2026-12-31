@@ -34,30 +34,30 @@ object HoldPolicy {
     /**
      * The hold for an event, from the row's own record rather than the day's word.
      *
-     * [finishedAt] is when the event last finished cleanly and does not roll at midnight; [lastRunAt]
+     * [finishedAt] is when the event last finished cleanly and does not roll at midnight; [playedAt]
      * is when the app last handed it to a run. A finish at or after that stamp is the run he is being
      * held away from, and anything else - a failure, a stop, a run that never started - is not held
      * at all, which is the same answer the day-word version gave inside one day.
      */
-    fun holdFor(finishedAt: Long, lastRunAt: Long): Long =
-        if (isSameRun(finishedAt, lastRunAt)) AFTER_DONE_MS else AFTER_OTHER_MS
+    fun holdFor(finishedAt: Long, playedAt: Long): Long =
+        if (isSameRun(finishedAt, playedAt)) AFTER_DONE_MS else AFTER_OTHER_MS
 
     /**
      * Whether a finish belongs to the run the caller is being held away from.
      *
-     * [lastRunAt] here is not the result stamp: it is the app's record of when it last handed this event to a run
+     * [playedAt] here is not the result stamp: it is the app's record of when it last handed this event to a run
      * ([com.fishbot.record.FlowState.playedAt], written by notePlayed from nextEvent), so on a clean finish it is
      * strictly EARLIER than the finish - the run started, then ended. The comparison is therefore plain, and it
      * needs no tolerance: a finish at or after that stamp is the run being held away from, and a run he starts after
      * a finish has a stamp after it, which is a different run and is not held by the finish's half hour.
      */
-    fun isSameRun(finishedAt: Long, lastRunAt: Long): Boolean =
-        finishedAt > 0 && finishedAt >= lastRunAt
+    fun isSameRun(finishedAt: Long, playedAt: Long): Boolean =
+        finishedAt > 0 && finishedAt >= playedAt
 
     /**
      * A hold and the moment it is measured from.
      *
-     * The moment is not [lastRunAt]: the half hour after a finish is measured from the finish, and a run's start can
+     * The moment is not [playedAt]: the half hour after a finish is measured from the finish, and a run's start can
      * be twenty-five minutes before it - so a queue that measured the duration from the start had already spent the
      * hold by the time the event ended, and walked straight back into the event it had just finished. A long run is
      * the normal case in an app that plays while he sleeps.
@@ -65,9 +65,9 @@ object HoldPolicy {
     data class Held(val ms: Long, val from: Long)
 
     /** [holdFor] with its own starting moment: the finish when there is one, the last run otherwise. */
-    fun held(finishedAt: Long, lastRunAt: Long): Held {
-        val from = if (isSameRun(finishedAt, lastRunAt)) finishedAt else lastRunAt
-        return Held(holdFor(finishedAt, lastRunAt), from)
+    fun held(finishedAt: Long, playedAt: Long): Held {
+        val from = if (isSameRun(finishedAt, playedAt)) finishedAt else playedAt
+        return Held(holdFor(finishedAt, playedAt), from)
     }
 
     /** The same number in whole minutes, for the line he reads. */

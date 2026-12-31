@@ -318,6 +318,8 @@ object EventStore {
                 // When it ran, on the stats object, which is where the report reads it from. Nothing wrote
                 // this key, so every row printed "last none", the day's run and finished counts were always
                 // zero, and a row interrupted once showed the marker for ever.
+                // This is the result stamp - when the result was written - and not the stamp the queue holds an
+                // event on: that one is FlowState.playedAt, when the app handed the event to the run.
                 stats.put("lastRunAt", System.currentTimeMillis())
                 json.put("stats", stats)
             }
