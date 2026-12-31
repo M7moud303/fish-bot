@@ -992,7 +992,9 @@ class CaptureService : Service() {
         /** The mode's ceiling across all its farms, and where this one sits in it. */
         val modeCeiling: Int = 0,
         val farmIndex: Int = 0,
-        val farmCount: Int = 0
+        val farmCount: Int = 0,
+        /** The row this farm plays, when it is one of a mode's farms. */
+        val farmRowId: String = ""
     ) {
         var runsDone = 0
         var startedAt = 0L
@@ -3032,7 +3034,8 @@ class CaptureService : Service() {
         modeId: String = "",
         modeCeiling: Int = 0,
         farmIndex: Int = 0,
-        farmCount: Int = 0
+        farmCount: Int = 0,
+        farmRowId: String = ""
     ) {
         val slot = bookSlot.ifBlank { play.id }
         val entryPicture = play.entry?.let { FlowLoader.openImage(this, it) }
@@ -3050,7 +3053,7 @@ class CaptureService : Service() {
         val loop = Farm(
             title, play, rule, entryPicture, usedUp, entry?.pathEvent,
             bookSlot = slot, farms = farms, modeId = modeId, modeCeiling = modeCeiling,
-            farmIndex = farmIndex, farmCount = farmCount
+            farmIndex = farmIndex, farmCount = farmCount, farmRowId = farmRowId
         )
         // The ceiling and the hour survive a restart: they are what bounds a loop that spends his
         // attempts, and a number that resets whenever the OS kills the app bounds nothing.
@@ -3206,7 +3209,7 @@ class CaptureService : Service() {
             chosenRow.name, chosenRow.forcedPlayEvent!!, ModeCatalogue.farmRule(entry, chosen), entry, chosenRow,
             bookSlot = FarmBook.farmSlot(modeId, chosen.rowId),
             farms = farms, modeId = modeId, modeCeiling = modeCeiling,
-            farmIndex = index, farmCount = farms.size
+            farmIndex = index, farmCount = farms.size, farmRowId = chosen.rowId
         )
     }
 
@@ -3251,6 +3254,28 @@ class CaptureService : Service() {
         loop.settleUntil = SystemClock.elapsedRealtime() + loop.rule.settleMs
         ModeRun.report("خلصت لفة ${loop.runsDone} — بستنى اللعبة ترجع لشاشة الحدث")
         log("farm: run ${loop.runsDone} done, settling for ${loop.rule.settleMs}ms")
+    }
+
+    /**
+     * Whether the next round belongs to a different farm.
+     *
+     * The current farm's count is this session's, already written; every other farm's is read from its own book for
+     * the day, the same way the turn read it when the mode started. FarmTurn answers with the fewest rounds, so this
+     * is the same question the mode asked at its start - asked again after every round, which is what makes the turn
+     * a turn rather than the first farm's turn for ever.
+     */
+    private fun nextFarmIsAnother(loop: Farm): Boolean {
+        if (loop.farms.isEmpty() || loop.farmRowId.isBlank() || loop.modeId.isBlank()) return false
+        val now = System.currentTimeMillis()
+        val hour = com.fishbot.record.FlowPrefs.dayStartHour(this)
+        val todayKey = com.fishbot.record.TodaySource.dayKey(this)
+        fun done(rowId: String): Int {
+            if (rowId == loop.farmRowId) return loop.runsDone
+            return FarmBook.read(this, FarmBook.farmSlot(loop.modeId, rowId), runAccountId, todayKey).runs
+        }
+        fun missing(rowId: String): Boolean = EventRows.get(this, rowId) == null
+        val next = FarmTurn.inTurn(loop.farms, ::done, ::missing) ?: return false
+        return next.rowId != loop.farmRowId
     }
 
     /**
@@ -3331,6 +3356,20 @@ class CaptureService : Service() {
         when (verdict) {
             is Repeat.Again -> {
                 loop.settling = false
+                // The turn is asked before every round, not only when a farm ends. A farm runs to its own ceiling
+                // before it hands over, and both ceilings default to thirty - so asking only at the end gave the
+                // first farm the whole mode's ceiling and left the rest on zero. Asked here, the farm with the
+                // fewest rounds takes the next one and the day is shared.
+                if (nextFarmIsAnother(loop)) {
+                    log("farm: ${loop.title} — الدور على مزرعة تانية")
+                    ModeRun.report("الدور على المزرعة اللي بعدها")
+                    val mode = ModeCatalogue.entry(this, loop.modeId)
+                    if (mode != null) {
+                        endFarm()
+                        startFarms(mode)
+                        return
+                    }
+                }
                 ModeRun.report("لفة ${verdict.run}/${loop.rule.ceilingUsed()}")
                 modeRunner = buildModeRunner(loop.play) { afterFarmRun() }
             }
