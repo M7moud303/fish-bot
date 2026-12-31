@@ -129,14 +129,19 @@ object WaitBudget {
     /**
      * Whether the pause he left at teach time is already inside the number the run waits by.
      *
-     * Only the taught number contains it: the teach stores waited + 8s. His own number is the time the step is given
-     * to appear, and a learned wait is measured from the clock's start, so neither includes the pause. And "his number"
-     * means the one in force, not the one stored: an override outside the store's window is refused by [effective]
-     * and the taught number is what the run waits by - so the pause is inside it and must not be added again. Read as
-     * "nothing stored", those rows - a hand edit, an older build, a restored backup - got the pause twice.
+     * The base belongs to the number, not to whether it was taught or learned. The taught number contains the pause -
+     * the teach stores waited + 8s - and so does a learned one: [learn] takes its target from the p90 of the ledger's
+     * `waited=`, and that field is written from [com.fishbot.record.FlowRunner]'s own budget clock, which for a taught
+     * step starts at the tap. The one number that is not a loading time is his: the dialog asks for the time the step
+     * is given to appear, which is search time.
+     *
+     * And "his number" means the one in force, not the one stored: an override outside the store's window is refused
+     * by [effective] and the taught number is what the run waits by - so the pause is inside it and must not be added
+     * again. Read as "nothing stored", those rows - a hand edit, an older build, a restored backup - got the pause
+     * twice.
      */
     fun pauseInsideBudget(step: FlowStep): Boolean =
-        step.timeoutOverrideMs !in EventRows.MIN_TIMEOUT_MS..EventRows.MAX_TIMEOUT_MS && step.waitMs <= 0L
+        step.timeoutOverrideMs !in EventRows.MIN_TIMEOUT_MS..EventRows.MAX_TIMEOUT_MS
 
     /**
      * The same arithmetic, from the three numbers a row carries rather than a built step.

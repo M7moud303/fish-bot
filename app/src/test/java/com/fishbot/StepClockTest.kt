@@ -143,7 +143,33 @@ class StepClockTest {
         // Nothing stored, an in-window override and a learned wait are the other three answers.
         assertTrue(com.fishbot.learn.WaitBudget.pauseInsideBudget(refused.copy(timeoutOverrideMs = 0L)))
         assertFalse(com.fishbot.learn.WaitBudget.pauseInsideBudget(refused.copy(timeoutOverrideMs = 20_000L)))
-        assertFalse(com.fishbot.learn.WaitBudget.pauseInsideBudget(refused.copy(timeoutOverrideMs = 0L, waitMs = 21_000L)))
+        // A learned wait is learned from the ledger's waited=, which is written on the budget's own clock and so
+        // already contains the pause: it is not a search time, and taking the pause out of it gave the step less than
+        // its own hits needed.
+        assertTrue(
+            com.fishbot.learn.WaitBudget.pauseInsideBudget(refused.copy(timeoutOverrideMs = 0L, waitMs = 21_000L))
+        )
+    }
+
+    @Test
+    fun aLearnedWaitIsMeasuredFromTheTapLikeTheTaughtOne() {
+        // The learner's number comes from the ledger's waited=, which is written on the budget clock - the tap - so it
+        // already contains the pause. Measured instead from the clock's start, a step whose hits needed 21 seconds got
+        // 27: every visit over its own budget by exactly the recorded pause, and the row's caption printing 21.
+        val lastTap = 10_000L
+        val pause = 6_000
+        val started = StepClock.startsAt(11_000L, lastTap, pause)
+        val learned = FlowStep(
+            id = "s1", image = "steps/s1.png", action = StepAction.TAP, timeoutMs = 14_000L,
+            fallback = StepFallback.RETRY, waitedMs = pause, waitMs = 21_000L
+        )
+        assertTrue(com.fishbot.learn.WaitBudget.pauseInsideBudget(learned))
+        val from = StepClock.budgetStart(started, lastTap, pause, com.fishbot.learn.WaitBudget.pauseInsideBudget(learned))
+        assertEquals(lastTap, from)
+        assertEquals(31_000L, StepClock.deadlineOf(
+            started, lastTap, pause, com.fishbot.learn.WaitBudget.effective(learned),
+            com.fishbot.learn.WaitBudget.pauseInsideBudget(learned)
+        ))
     }
 
     @Test
