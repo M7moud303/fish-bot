@@ -558,19 +558,30 @@ object LedgerShare {
         return at.removePrefix("at=").toLongOrNull()?.takeIf { it >= EARLIEST_SANE_MS }
     }
 
-    /** Local midnight of today, the same clock the file's own day label is written in. */
     /**
-     * Local midnight of the app's day, moved to the hour he set.
+     * The instant the app's day began, for a clock reading [nowMillis], with the day starting at [hour].
      *
-     * The same hour [TodaySource] reads, from the same setting: the file's «today» and the marks the runner keeps
-     * are one boundary, and two ways of computing it would drift apart on the first phone that sets one.
+     * The most recent time that hour came round, not the next one. The day starting at 06:00 means a file written at
+     * 02:00 belongs to the day that began yesterday at 06:00 - the day [TodayClock] names, because it shifts the
+     * instant back by the same hours before taking the date. Taking today's 06:00 instead is an instant in the
+     * future: every line of the running day then falls on the «before today» side, and the file says the day holds
+     * nothing while the page still marks those rows «تم» and the cap counts them.
      */
-    private fun dayStartMs(context: android.content.Context): Long = java.util.Calendar.getInstance().apply {
-        set(java.util.Calendar.HOUR_OF_DAY, FlowPrefs.dayStartHour(context))
-        set(java.util.Calendar.MINUTE, 0)
-        set(java.util.Calendar.SECOND, 0)
-        set(java.util.Calendar.MILLISECOND, 0)
-    }.timeInMillis
+    internal fun dayStartMs(nowMillis: Long, hour: Int, zone: java.time.ZoneId): Long =
+        java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone(zone)).apply {
+            timeInMillis = nowMillis
+            set(java.util.Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+            // Only the boundary that has already happened is this day's: an hour still to come today belongs to the
+            // day that began yesterday at the same hour.
+            if (timeInMillis > nowMillis) add(java.util.Calendar.DAY_OF_MONTH, -1)
+        }.timeInMillis
+
+    /** The same boundary for this phone: the hour he set, and the clock reading now. */
+    private fun dayStartMs(context: android.content.Context): Long =
+        dayStartMs(System.currentTimeMillis(), FlowPrefs.dayStartHour(context), java.time.ZoneId.systemDefault())
 
     /** What the older lines were, in one line: how many, and the span they cover. */
     private fun earlierSummary(earlier: List<String>): String {

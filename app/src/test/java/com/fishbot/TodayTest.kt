@@ -115,6 +115,33 @@ class TodayTest {
     }
 
     @Test
+    fun theFileDayStartsAtTheHourThatAlreadyCameRound() {
+        // The report splits its lines at the same boundary the marks use. At 02:00 with the day starting at 06:00 that
+        // boundary is yesterday's 06:00 - the day TodayClock names - not a 06:00 still to come, which would leave the
+        // running day's lines on the «before today» side and the file saying the day holds nothing.
+        val zone = cairo
+        assertEquals(
+            at(zone, "2026-12-23", hour = 6),
+            com.fishbot.record.LedgerShare.dayStartMs(at(zone, "2026-12-24", hour = 2), 6, zone)
+        )
+        // Past the hour, the boundary is today's.
+        assertEquals(
+            at(zone, "2026-12-24", hour = 6),
+            com.fishbot.record.LedgerShare.dayStartMs(at(zone, "2026-12-24", hour = 7), 6, zone)
+        )
+        // At the boundary itself the new day has begun, the same instant TodayClock calls the new day.
+        assertEquals(
+            at(zone, "2026-12-24", hour = 6),
+            com.fishbot.record.LedgerShare.dayStartMs(at(zone, "2026-12-24", hour = 6), 6, zone)
+        )
+        // Midnight, the default, is today's midnight whenever the file is written.
+        assertEquals(
+            at(zone, "2026-12-24", hour = 0),
+            com.fishbot.record.LedgerShare.dayStartMs(at(zone, "2026-12-24", hour = 2), 0, zone)
+        )
+    }
+
+    @Test
     fun zeroIsTheMidnightEveryBuildBeforeThisUsed() {
         // The default, and what a phone that never sets the hour gets: the same answer as no argument at all.
         val instant = at(cairo, "2026-12-24", hour = 2)
