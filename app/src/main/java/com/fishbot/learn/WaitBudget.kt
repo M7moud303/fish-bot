@@ -1,6 +1,7 @@
 package com.fishbot.learn
 
 import com.fishbot.record.FlowStep
+import com.fishbot.store.EventRows
 
 /**
  * The wait a step has earned, learned from its own hits.
@@ -114,7 +115,14 @@ object WaitBudget {
         // it anyway - but on a row whose learned wait is larger than his number the learned one won, and
         // the page and the stop line then quoted a number he never typed. The write path stops that for new
         // numbers; this covers the rows already on his phone.
-        if (step.timeoutOverrideMs > 0L) return step.timeoutOverrideMs
+        //
+        // Inside the store's window, not merely above zero. A number outside it is not one the run honours -
+        // EventRows.timeoutInForce refuses it, whose doc names a hand edit and an older build's number - so a row
+        // carrying 90000 was given ninety seconds to appear on every visit, out of the play cap, and then stopped as
+        // STEP_OUTGREW_WAIT («الوقت اللي اتعلمته بقى قصير») about a wait that was not stale, quoting 90000 at him.
+        if (step.timeoutOverrideMs in EventRows.MIN_TIMEOUT_MS..EventRows.MAX_TIMEOUT_MS) {
+            return step.timeoutOverrideMs
+        }
         return effectiveFor(step.timeoutMs, step.waitMs, 0L)
     }
 
@@ -130,7 +138,9 @@ object WaitBudget {
     fun effectiveFor(taughtMs: Long, learnedMs: Long, overrideMs: Long): Long {
         // The same precedence as [effective]: a number he set is the answer, and the learner only ever
         // moves the taught number.
-        if (overrideMs > 0L) return overrideMs
+        // The same window [effective] uses: both callers hand this the raw number from a row, and a row's number can
+        // sit outside what the store would keep.
+        if (overrideMs in EventRows.MIN_TIMEOUT_MS..EventRows.MAX_TIMEOUT_MS) return overrideMs
         if (taughtMs <= 0L) return 0L
         return if (learnedMs > 0L) learnedMs.coerceIn(taughtMs, ceilingOf(taughtMs)) else taughtMs
     }

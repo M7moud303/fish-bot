@@ -32,6 +32,22 @@ class WaitBudgetTest {
         )
 
     @Test
+    fun aNumberOutsideTheStoresWindowIsNotTheWait() {
+        // The deadline is built from this, so a row carrying 90000 - a hand edit, an older build, a restored backup -
+        // was given a minute and a half to appear on every visit, out of the play cap, on a number the app's own
+        // store refuses; and the step then stopped as STEP_OUTGREW_WAIT about a wait that was not stale.
+        fun stepWith(overrideMs: Long) = FlowStep(
+            id = "s1", image = "steps/s1.png", action = StepAction.TAP, timeoutMs = 15_000L,
+            fallback = StepFallback.RETRY, timeoutOverrideMs = overrideMs
+        )
+        assertEquals(15_000L, com.fishbot.learn.WaitBudget.effective(stepWith(90_000L)))
+        assertEquals(20_000L, com.fishbot.learn.WaitBudget.effective(stepWith(20_000L)))
+        // And the same window on the three-number form the page and the store ask.
+        assertEquals(15_000L, com.fishbot.learn.WaitBudget.effectiveFor(15_000L, 0L, 90_000L))
+        assertEquals(20_000L, com.fishbot.learn.WaitBudget.effectiveFor(15_000L, 0L, 20_000L))
+    }
+
+    @Test
     fun theMeasuredWaitIsTheNinetiethPercentileOfTheHits() {
         // Ten hits, one to ten seconds: the step takes about ten seconds to appear, and a nine-second
         // budget would cut it off. The percentile is what the budget is argued from.
