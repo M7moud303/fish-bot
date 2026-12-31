@@ -538,8 +538,14 @@ fun pressOutcome(result: ScreenDiff.Result, box: ScreenDiff.BoxChange): PressOut
     // whole-screen floor borrowed for a control's own face - which is 2 for every control smaller than about a
     // thousand of the frame's 1152 cells, so the fraction never decided anything and the sentence above described a
     // rule the code did not have. A press that changed one cell is a flicker; a real landing lights the control's
-    // face, which is far more than two.
-    if (box.cells > 0 && box.changed >= PRESS_FLOOR_CELLS) return PressOutcome.LANDED
+    // face, which on this game is far more than two.
+    //
+    // Never more cells than the box has. The grid is 24x48 - 45x50px on a 1080-wide frame - and the box is the
+    // step's own picture padded by 8 on each side, so a control whose face is about 29x34px or smaller keeps that
+    // padded box inside a single cell: a floor of two could never be met there, and a press that landed and changed
+    // its one cell fell through to the whole-screen share below and was judged ELSEWHERE - the run retried or benched
+    // a step that had worked. A one-cell control lands when its one cell changes; anything bigger still needs two.
+    if (box.cells > 0 && box.changed >= pressFloorFor(box.cells)) return PressOutcome.LANDED
     val share = result.changed.toFloat() / result.cells.coerceAtLeast(1).toFloat()
     // Below the floor this file already uses for "a change at all", it is noise rather than
     // evidence: the ladder owns that case, not this rule.
@@ -551,11 +557,21 @@ fun pressOutcome(result: ScreenDiff.Result, box: ScreenDiff.BoxChange): PressOut
 /**
  * How many of the pressed control's own cells must change for the press to count as landed.
  *
- * Two, and it is a count rather than a share of the box: the box is a control's face, which is tens of cells on this
- * game, and a share of it would make a large control need a change across half its face and a small one need a single
- * flicker. The ledger writes this number beside the press so a reader can see the floor the judgement used.
+ * Two, and it is a count rather than a share of the box: a share of it would make a large control need a change
+ * across half its face and a small one need a single flicker. Most controls on this game cover tens of cells, but
+ * not all: a small icon, an «X», a small «تم» keeps its padded box inside one cell of the 24x48 grid, and there a
+ * floor of two can never be met - which is what [pressFloorFor] answers for.
  */
 const val PRESS_FLOOR_CELLS = 2
+
+/**
+ * The floor a press on a box covering [cells] cells actually uses.
+ *
+ * [PRESS_FLOOR_CELLS], capped by the box itself: a one-cell control's box can only change one cell, so asking for two
+ * would rule out every press on it. The ledger writes this number beside the press, so a reader sees the floor the
+ * judgement used and not the constant it started from.
+ */
+fun pressFloorFor(cells: Int): Int = minOf(PRESS_FLOOR_CELLS, cells)
 
 /** What a press did to the screen, in the three shapes the runner can act on. */
 enum class PressOutcome {

@@ -72,6 +72,31 @@ class PressOutcomeTest {
     }
 
     @Test
+    fun aOneCellControlLandsOnItsOneCell() {
+        // The small controls: a small icon, an «X», a small «تم» keeps its padded box - the step's picture plus 8 on
+        // each side - inside a single 45x50 cell. A floor of two could never be met there, so a press that landed and
+        // changed its one cell fell through to the whole-screen share and was judged ELSEWHERE: the step was retried
+        // or benched although it had worked.
+        assertEquals(PressOutcome.LANDED, pressOutcome(result(1), box(1, of = 1)))
+        assertEquals(PressOutcome.LANDED, pressOutcome(result(40), box(1, of = 1)))
+        // A box that covers no cell at all is still no evidence: there is nothing to have changed in it.
+        assertNotEquals(PressOutcome.LANDED, pressOutcome(result(40), box(0, of = 0)))
+    }
+
+    @Test
+    fun aBiggerBoxStillNeedsTwoCells() {
+        // The cap is the box's own size, not a licence to land on a flicker: a two-cell box that changed one cell is
+        // the case the two-cell floor was written for.
+        assertEquals(PressOutcome.ELSEWHERE, pressOutcome(result(40), box(1, of = 2)))
+        assertEquals(PressOutcome.LANDED, pressOutcome(result(40), box(2, of = 2)))
+        // And the floor a box of any size gets is the constant, capped by the box.
+        assertEquals(0, com.fishbot.capture.pressFloorFor(0))
+        assertEquals(1, com.fishbot.capture.pressFloorFor(1))
+        assertEquals(2, com.fishbot.capture.pressFloorFor(2))
+        assertEquals(2, com.fishbot.capture.pressFloorFor(60))
+    }
+
+    @Test
     fun aWholeFaceChangingIsStillALanding() {
         // The other half: a control that lights up over its face is a landing, and half its cells is well over the
         // share the rule asks for.

@@ -4451,7 +4451,10 @@ class FlowRunner(
                                 // of how much of it, against the floor the judgement used. Two cells of forty and ten
                                 // of four hundred are the same share and two different presses.
                                 changed = atBox.changed, cells = atBox.cells,
-                                floor = com.fishbot.capture.PRESS_FLOOR_CELLS
+                                // The floor the judgement actually used, not the constant it starts from: on a
+                                // one-cell box the two differ, and a line saying cells=1 floor=2 would read as a
+                                // press that could not land when it did.
+                                floor = com.fishbot.capture.pressFloorFor(atBox.cells)
                             )
                             // The decision is PressElsewhere's, so it can be tested without a frame.
                             when (val verdict = PressElsewhere.of(gone, popup)) {
