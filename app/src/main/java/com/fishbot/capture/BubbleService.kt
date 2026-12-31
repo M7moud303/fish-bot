@@ -1235,9 +1235,6 @@ class BubbleService : Service() {
     override fun onDestroy() {
         running = false
         instance = null
-        // No window of ours is on the screen any more: the tap path must stop refusing presses for a
-        // bubble that is not there.
-        AppOverlay.clear()
         foregroundListener?.let { ForegroundApp.removeListener(it) }
         foregroundListener = null
         screenReceiver?.let { runCatching { unregisterReceiver(it) } }
@@ -1259,6 +1256,17 @@ class BubbleService : Service() {
         }
         bubble = null
         bubbleParams = null
+        // And the map goes last, after the panel's own teardown and not before it. collapsePanel()
+        // publishes where our windows are, and it runs further down this function with the bubble's
+        // fields still set - so a clear at the top was undone a few lines later by the panel being put
+        // away, and the map came out of the teardown holding the rect of a bubble that no longer exists.
+        //
+        // The map is what the next session reads. A stale rect in it refuses a press as «the bubble» with
+        // no bubble on the screen and nothing to move - moveOffPress answers false for a view that is not
+        // there - so the step never presses, and if the bubble stays switched off for that session nothing
+        // publishes over it again: the refusal lasts as long as the run does. A teach press in that area
+        // is dropped the same way, as «our own overlay».
+        AppOverlay.clear()
         super.onDestroy()
     }
 
