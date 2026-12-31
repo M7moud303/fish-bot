@@ -24,9 +24,12 @@ import java.time.ZoneId
  * - A run's minutes are added once. The stamp is zeroed by the count that reads it, so a session that
  *   ends through more than one door - abortRun leads to stopSelf and then onDestroy, and endMode can
  *   run in the same session - cannot count the same minutes twice.
- * - A run that crosses midnight is attributed to the day it ended, because the day key is read when the
- *   run is counted. Splitting one run across two days would put a day boundary in the middle of a
- *   session that nobody can point at, for a number that is only ever read as "how much today".
+ * - A run's minutes are cut at the app's day boundary - the hour [FlowPrefs.dayStartHour] names, which is the
+ *   boundary [com.fishbot.record.TodaySource] reads - and each day takes a share in proportion to the wall time it
+ *   held. Proportional rather than exact, because what the app keeps is a total and two moments, and the minutes of a
+ *   run that crossed the boundary cannot be attributed one by one from those. The events counter follows the other
+ *   rule: an event counts on the day it finished. The two together are what stop a night that crossed the boundary
+ *   from reading «N دقيقة · 0 حدث» about a run that plainly played two events.
  */
 object PlayBudget {
 
