@@ -544,7 +544,7 @@ class HomeActivity : Activity(), PageHost {
                 rowsFailed = false   // the read in hand worked; the failure sentence is about a read that did not
                 val at = System.nanoTime()
                 build()
-                PageTrace.lastBuildMs = (System.nanoTime() - at) / 1_000_000L
+                PageTrace.built(PageTrace.HOME, (System.nanoTime() - at) / 1_000_000L)
                 rebuildEventsListIfStale()
             }
             return
@@ -581,7 +581,7 @@ class HomeActivity : Activity(), PageHost {
                 // it could not show the build getting slower, which is the only reason it exists.
                 val at = System.nanoTime()
                 build()
-                PageTrace.lastBuildMs = (System.nanoTime() - at) / 1_000_000L
+                PageTrace.built(PageTrace.HOME, (System.nanoTime() - at) / 1_000_000L)
                 // After the build, and only here: this is the first moment the rows in memory are the
                 // ones the read returned, so this is the first moment the two stamps mean anything.
                 rebuildEventsListIfStale()

@@ -254,8 +254,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     private fun render() {
         val buildAt = System.nanoTime()
         renderBody()
-        PageTrace.lastBuildMs = (System.nanoTime() - buildAt) / 1_000_000L
+        PageTrace.built(levelOf(), (System.nanoTime() - buildAt) / 1_000_000L)
     }
+
+    /** The level this page was asked for, which is the name its build is timed and said under. */
+    private fun levelOf(): String = args?.getStringExtra(EXTRA_LEVEL) ?: LEVEL_TREE
 
     private fun renderBody() {
         root.removeAllViews()
@@ -1151,11 +1154,14 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(sectionHeader("الحالة"))
         val frames = UiFrames.summary()
         if (frames.isNotEmpty()) root.addView(sub(frames))
-        // The build time is gone from this page. PageTrace.lastBuildMs is written once at launch,
-        // around the home page's build plus a dispatch - not around the build that renders this
-        // screen, which runs later on the handler and is untimed. So the line printed a number that
-        // could never move, on the one page where he would read it, and a readout that cannot change
-        // is worse than no readout. It comes back when the timing is around the real build.
+        // The build time is back, on the condition its own note set: render() times the build that
+        // draws this screen now, and PageTrace keeps it per page, so the number here is this page's and
+        // not home's. It is the build before this one - the body draws before it is timed - and the
+        // first render of a page says nothing rather than a zero.
+        // The same name render() timed the build under, from the same argument, so the number read here is
+        // this page's own even though `level` is a local of the body.
+        val built = PageTrace.buildLine(levelOf())
+        if (built.isNotEmpty()) root.addView(sub(built))
         root.addView(sub(age))
         root.addView(
             sub(
