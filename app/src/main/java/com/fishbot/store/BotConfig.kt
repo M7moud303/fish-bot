@@ -332,6 +332,20 @@ object BotConfigLoader {
         return writeConfigValue(context, key, stored, byUser)
     }
 
+    /**
+     * The lock the config's read-modify-write is held under.
+     *
+     * [writeJsonAtomic] locks the write and nothing else, so two writers each read the file, each add
+     * their own key to what they read, and the second rename lands the first one's key gone. They really
+     * are two threads: the capture thread clears the row pick when a run ends, and the page takes his
+     * press for a mode or a tick. The value that goes missing is the one this app cannot afford to lose -
+     * a pick that should have been cleared plays a row he never chose, and a pick that is lost plays the
+     * whole flow instead of the row he pressed. `JsonFile.updateJsonAtomic` keeps this same rule for the
+     * row files; this is the config's copy of it, and it is also what makes the stamp-and-cache above
+     * safe: a write that landed on another writer's read is a value the cache would then serve as truth.
+     */
+    private val writeLock = Any()
+
     /** Writes one key into writable config and records that it is no longer a placeholder. */
     private fun writeConfigValue(
         context: Context,
@@ -340,18 +354,20 @@ object BotConfigLoader {
         byUser: Boolean = true
     ): Boolean = try {
         val file = File(context.filesDir, "config.json")
-        val source = if (file.isFile) file.readText() else readAsset(context, "config.json") ?: "{}"
-        val json = JSONObject(source).put(key, value)
-        // Only a person's own choice counts as a user edit. The bot moves its own numbers too, and a
-        // value it wrote must not claim he chose it - the marker is what tells a placeholder from a
-        // decision, and a tuner that sets it turns its own guess into his word.
-        if (byUser) {
-            val edited = json.optJSONObject("_userEdited") ?: JSONObject()
-            edited.put(key, true)
-            json.put("_userEdited", edited)
+        synchronized(writeLock) {
+            val source = if (file.isFile) file.readText() else readAsset(context, "config.json") ?: "{}"
+            val json = JSONObject(source).put(key, value)
+            // Only a person's own choice counts as a user edit. The bot moves its own numbers too, and a
+            // value it wrote must not claim he chose it - the marker is what tells a placeholder from a
+            // decision, and a tuner that sets it turns its own guess into his word.
+            if (byUser) {
+                val edited = json.optJSONObject("_userEdited") ?: JSONObject()
+                edited.put(key, true)
+                json.put("_userEdited", edited)
+            }
+            json.put("_schemaVersion", 2)
+            file.writeJsonAtomic(json.toString(2))
         }
-        json.put("_schemaVersion", 2)
-        file.writeJsonAtomic(json.toString(2))
         invalidate()
         true
     } catch (_: Throwable) {
