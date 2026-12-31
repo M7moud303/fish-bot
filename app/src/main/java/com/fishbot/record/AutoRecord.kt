@@ -1215,6 +1215,23 @@ object AutoRecord {
     /** The largest draft worth reading back at launch: a few hundred taps, with room to spare. */
     private const val MAX_DRAFT_BYTES = 4L * 1024 * 1024
 
+    /** The name a draft that can never be saved is kept under, out of the recovery path's way. */
+    private const val REFUSED_DRAFT = "teach-draft.refused.json"
+
+    /**
+     * Closes a draft that can never be saved, once.
+     *
+     * Renamed rather than deleted: the taps he pressed stay on the phone for a diagnostic, and the file stops being
+     * re-read and re-logged on every launch and stops being able to resurrect an old teach into a row that has since
+     * emptied. The rule that a draft is never deleted unless its steps landed is about the recoverable draft - it
+     * protects work that can still be saved, and nothing here can be.
+     */
+    private fun refuseDraft(context: Context, f: java.io.File, why: String) {
+        runCatching { f.renameTo(java.io.File(f.parentFile, REFUSED_DRAFT)) }
+        lastDraftNote = why
+        com.fishbot.safety.SafetyLog.write(context, "teach draft not recovered: $why")
+    }
+
     fun recoverDraft(context: Context): Int {
         lastDraftNote = "started"
         val f = draftFile(context)
@@ -1223,8 +1240,7 @@ object AutoRecord {
         // reading it whole on the launch path is the one thing here that can run out of memory on a
         // phone that is short of it - so it is left on disk and said in one line instead.
         if (f.length() > MAX_DRAFT_BYTES) {
-            lastDraftNote = "too big: ${f.length()} bytes"
-            com.fishbot.safety.SafetyLog.write(context, "teach draft not recovered: ${f.length()} bytes")
+            refuseDraft(context, f, "too big: ${f.length()} bytes")
             return 0
         }
         return try {
@@ -1234,7 +1250,7 @@ object AutoRecord {
             val side = json.optString("side")
             val isRow = json.optBoolean("isRow", true)
             if (taps.length() == 0 || rowId.isBlank()) {
-                lastDraftNote = "empty"
+                refuseDraft(context, f, "empty: no taps or no row")
                 return 0
             }
             if (rowId == PROFILE_DRAFT_ID) {
@@ -1242,7 +1258,7 @@ object AutoRecord {
                 // there is nothing here that could be restored as a runnable event. The taps stay
                 // on disk and the note says what they are, instead of the file being deleted or a
                 // pictureless event being invented from them.
-                lastDraftNote = "profile taps=" + taps.length()
+                refuseDraft(context, f, "profile taps=" + taps.length())
                 return 0
             }
 
@@ -1278,8 +1294,10 @@ object AutoRecord {
                 com.fishbot.record.ModeCatalogue.hasSteps(context, rowId, side, account)
             }
             if (already) {
-                lastDraftNote = if (isRow) "row already has steps; draft left in place"
-                else "mode already has steps; draft left in place"
+                // Decided once, here. Left in place, this line was re-logged on every launch and the file stayed for
+                // ever - and if that row later emptied, the save branch below wrote this old teach into it as
+                // pictureless steps that could never match. Renamed, so the diagnostics survive and the path closes.
+                refuseDraft(context, f, if (isRow) "row already has steps" else "mode already has steps")
                 return 0
             }
             val steps = (0 until taps.length()).map { i ->
@@ -1309,6 +1327,12 @@ object AutoRecord {
             com.fishbot.safety.SafetyLog.write(context, "teach draft recovered: ${steps.size} steps, saved=$saved")
             lastDraftNote = "steps=" + steps.size + " saved=" + saved
             if (saved) steps.size else 0
+        } catch (e: org.json.JSONException) {
+            // The file itself cannot be read: it is not a draft and never will be, so it goes the way of the rest.
+            // Only a parse failure - any other throw can come from the store write below, and that draft's taps are
+            // fine and still recoverable.
+            refuseDraft(context, f, "unreadable: ${e.message}")
+            0
         } catch (e: Throwable) {
             com.fishbot.safety.SafetyLog.write(context, "teach draft not recovered: ${e.message}")
             lastDraftNote = "threw: " + e.javaClass.simpleName + ": " + e.message

@@ -76,8 +76,15 @@ class TeachDraftTest {
         val after = EventRows.get(ctx, "row-draft")!!.path
         assertEquals("the taught path is untouched", before.size, after.size)
         assertEquals(before[0].pressX, after[0].pressX, 0.5f)
-        assertTrue("and the draft is left waiting rather than thrown away", AutoRecord.draftFile(ctx).isFile)
-        AutoRecord.discardDraft(ctx)
+        // Decided once, not left waiting: a draft that cannot be saved used to stay under its own name, so every
+        // launch re-logged it - and if the row later emptied, the next open wrote this old teach into it as
+        // pictureless steps. It is kept, renamed, so the taps are still there for a diagnostic and nothing reads
+        // them again.
+        assertFalse("the draft is out of the recovery path's way", AutoRecord.draftFile(ctx).isFile)
+        val refused = java.io.File(AutoRecord.draftFile(ctx).parentFile, "teach-draft.refused.json")
+        assertTrue("and kept, renamed, rather than thrown away", refused.isFile)
+        assertTrue("and the second open takes nothing either", AutoRecord.recoverDraft(ctx) == 0)
+        refused.delete()
     }
 
     @Test
