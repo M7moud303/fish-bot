@@ -3097,6 +3097,14 @@ class CaptureService : Service() {
                 loop.startedAt, com.fishbot.record.FlowPrefs.dayStartHour(this)
             )
         )
+        // A new run gets its own walk back, and this is where a run ends - the one door every ending passes
+        // through, clean or not. It was cleared in the `Again` branch instead, which is taken only when the entry
+        // screen is already there: a farm whose runs each end on a reward or results screen - the case the walk
+        // exists for - never reached it, so its second run met END_UNKNOWN with the flag still set and the farm
+        // stopped at 2 of 30 with «اللعبة مش عند شاشة الوضع». A walk that does not bring the screen back does not
+        // come through here, so clearing it here cannot loop: one walk per run, and a walk that fails still ends
+        // the farm on the next attempt.
+        loop.reentered = false
         // The loop owns the next runner; leaving this one in place would feed a finished runner for
         // ever and no round would ever start.
         modeRunner = null
@@ -3184,11 +3192,6 @@ class CaptureService : Service() {
         )
         when (verdict) {
             is Repeat.Again -> {
-                // A new run gets its own walk back. reentered bounds the walk to one per run, not one per farm: the
-                // guard exists so a farm cannot walk in a loop, and a reward or results screen after a run - the
-                // ordinary end of a run - was spending the farm's single walk on its first run and stopping it at
-                // 2 of 30 with «اللعبة مش عند شاشة الوضع», which reads as a fault.
-                loop.reentered = false
                 loop.settling = false
                 ModeRun.report("لفة ${verdict.run}/${loop.rule.ceilingUsed()}")
                 modeRunner = buildModeRunner(loop.play) { afterFarmRun() }
