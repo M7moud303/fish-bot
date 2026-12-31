@@ -548,6 +548,15 @@ object Backup {
     }
 
     /**
+     * The keys in the running process that the restored file does not carry.
+     *
+     * Compared by key, never by value: a key the backup never held and a key whose value happens to match are two
+     * different facts, and only the first is a key to drop. A prefs file the backup did not contain at all is out of
+     * this loop's reach - it is read from its own file, so its keys match and nothing is dropped.
+     */
+    fun keysToDrop(live: Set<String>, inFile: Set<String>): List<String> = live.filterNot { it in inFile }
+
+    /**
      * Puts the restored settings into the running process.
      *
      * shared_prefs comes back as XML on disk, and the process keeps its own copy in memory. So a restore put the
@@ -572,12 +581,21 @@ object Backup {
             } catch (t: Throwable) {
                 continue
             }
-            val edit = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+            val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            val edit = prefs.edit()
+            // Every key the restored file carries, so the ones it does not carry can go. Adding and replacing
+            // alone left a key the backup never had in the live map, and commit writes the whole map back - so the
+            // next settings write put it over the file the restore had just written. This app reads a missing key
+            // as an answer (BubbleControl's defaults are ON and it reads OFF only when a «chosen» marker sits
+            // beside the key), so a phone restoring a backup taken before he touched the bubble kept the choice he
+            // made afterwards, while the page said the restore worked.
+            val inFile = HashSet<String>()
             val children = root.childNodes
             for (i in 0 until children.length) {
                 val node = children.item(i) as? org.w3c.dom.Element ?: continue
                 val key = node.getAttribute("name")
                 if (key.isNullOrEmpty()) continue
+                inFile.add(key)
                 val text = node.textContent.orEmpty()
                 when (node.tagName) {
                     "string" -> edit.putString(key, text)
@@ -598,6 +616,11 @@ object Backup {
                 }
                 applied++
             }
+            // The keys the file does not carry go, compared by key and never by value. A judgment worth stating:
+            // a key a newer build added, which an older backup never had, drops to its default here. That is right
+            // for a restore - the point of it is the state at the moment of the backup - and it is the same rule
+            // that keeps the choice he made after the backup from outliving it.
+            for (key in keysToDrop(prefs.all.keys, inFile)) edit.remove(key)
             // commit, not apply: the restore's own line is drawn after this returns, and a page that says the
             // settings are back before they are is the same lie in the other direction.
             edit.commit()
