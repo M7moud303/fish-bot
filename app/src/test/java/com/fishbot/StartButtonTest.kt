@@ -37,6 +37,19 @@ class StartButtonTest {
     }
 
     @Test
+    fun aSafetyCheckThatDoesNotPassIsNamedAndOpensNothing() {
+        // The check runs on every press since 22f5e070, so a build whose check fails refuses the start wherever he
+        // is - and the button had a branch for every other gate and none for this one: the page showed the same
+        // «ابدأ», the press was refused, and the toast naming the assertion faded with the page saying nothing.
+        val b = Gates.startButton(ready().copy(safetyFailed = true))
+        assertEquals("ابدأ", b.title)
+        // No screen: this refusal answers the press with a sentence, it does not open one.
+        assertEquals(Gates.Opens.START, b.opens)
+        assertTrue("the line names the check", b.subtitle.contains("فحص الأمان"))
+        assertTrue("and points at the log the toast names", b.subtitle.contains("السجل"))
+    }
+
+    @Test
     fun aShutServiceIsNamedAndItsPressOpensIt() {
         val b = Gates.startButton(ready().copy(serviceUp = false))
         assertEquals("ابدأ", b.title)

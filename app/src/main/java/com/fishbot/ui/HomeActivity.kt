@@ -757,6 +757,9 @@ class HomeActivity : Activity(), PageHost {
                 // The fifth gate, and the one the verdict did not read: safe mode refuses the press
                 // until a check that actually passes clears it.
                 safeMode = com.fishbot.safety.SafetyGuard.safeMode(this),
+                // And the check's own answer, which the press meets on every start since 22f5e070 - the one gate
+                // the button did not name, so a failing build showed the same «ابدأ» as a passing one.
+                safetyFailed = !com.fishbot.safety.SafetyCheck.ensure(this).passed,
                 // The sixth gate: with the autopilot off a run cannot press at all, so the button has
                 // to name it instead of starting a session that does nothing.
                 autopilot = com.fishbot.store.BotConfigLoader.load(this).autopilot,

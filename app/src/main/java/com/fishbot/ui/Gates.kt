@@ -126,6 +126,16 @@ object Gates {
          */
         val safeMode: Boolean,
         /**
+         * Whether the safety check itself is what the press will meet.
+         *
+         * Since 22f5e070 the check runs on every press - live in safe mode, the stored pass everywhere else - and a
+         * build whose check does not pass refuses the start wherever he is. The button had a branch for every other
+         * gate in that list and none for this one, so the page showed the same «ابدأ», the press was refused, the
+         * toast named the assertion and faded, and the page said nothing at all. It is the same gap accountKnown's
+         * comment describes, one gate later.
+         */
+        val safetyFailed: Boolean = false,
+        /**
          * The «مراقبة فقط» switch: a session that films and never presses.
          *
          * It is here because the autopilot gate had no idea it existed. With monitor-only on and the
@@ -342,6 +352,11 @@ object Gates {
         // Safe mode refuses the press until a check that actually passes clears it.
         state.safeMode ->
             StartButton("ابدأ", "الوضع الآمن شغال — الدوسة بتعمل فحص الأمان", Opens.SAFETY)
+        // And the check itself, which is not the same state as safe mode: safe mode is armed by crashes, this is an
+        // assertion the phone just failed. The press re-runs the check, which is the only thing that clears it, and
+        // the sentence points at the log the toast names. Opens.START, not SAFETY: this refusal opens no screen.
+        state.safetyFailed ->
+            StartButton("ابدأ", "فحص الأمان مش عدّى — الدوسة بتعيده، والسجل من «متقدم»", Opens.START)
         // Nothing taught comes before the battery warning: a run with no event cannot start at all,
         // while the battery only threatens to end one half way. The other order sent a fresh install
         // to a system screen first and only then told him to record an event - two system trips for

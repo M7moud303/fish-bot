@@ -29,8 +29,9 @@ object Diagnosis {
      *
      * It leaves out "capture is not running", which is the normal state of a page at rest and would be a
      * line on the screen every time he is not running. What is left is the part he has to act on outside
-     * the app: a service that is not connected, and a game the app does not know - the two faults that
-     * make a teach record nothing while everything looks switched on.
+     * the app: a service that is not connected, a game the app does not know, and the safety check - the
+     * three faults that make a teach record nothing, or every start be refused, while everything looks
+     * switched on.
      */
     fun blocked(context: Context): String {
         if (FishAccessibilityService.instance == null) {
@@ -40,6 +41,12 @@ object Diagnosis {
         }
         if (AutoRecord.gamePackage(context).isBlank()) {
             return "اللعبة مش متسجلة — التطبيق مش عارف يقرا أنهي لعبة"
+        }
+        // And the check, which refuses every start until it passes. The button names it now, and the page has to
+        // say the same thing or the two disagree - the sentence the press answers with is the toast's, this is the
+        // one that stays on the screen.
+        if (!com.fishbot.safety.SafetyCheck.ensure(context).passed) {
+            return "فحص الأمان مش عدّى — التشغيل مش هيبدأ لحد ما يعدّي، والسجل فيه السبب"
         }
         return ""
     }
