@@ -3152,13 +3152,26 @@ class HomeActivity : Activity(), PageHost {
                         Say.show(this, getString(R.string.msg_rec_starting))
                         onBadgeTap()
                     } else {
-                        if (CaptureService.paused) CaptureService.resume()
-                        val on = CaptureService.toggleRecording(this)
-                        Say.show(
-                            this,
-                            if (on) getString(R.string.msg_rec_on)
-                            else getString(R.string.msg_rec_off, Counts.pictures(CaptureService.savedFrames))
-                        )
+                        // The paused line names this tile - «رجّعه من «استئناف» في الفقاعة، أو من مفتاح
+                        // «تسجيل الصور» هنا» - and what it promises is that the pictures start being saved again. The
+                        // toggle did the opposite: in the ordinary case, a session that was recording and was paused
+                        // from the bubble, the press resumed and then flipped recording off, and the toast said the
+                        // pictures stopped. A press the line sends him to may not leave the symptom it was offered
+                        // to fix.
+                        if (CaptureService.paused) {
+                            CaptureService.resume()
+                            // Only when it is off: startRecording zeroes the saved count, and a session that was
+                            // already recording would lose its number for a press that changed nothing about it.
+                            if (!CaptureService.recording) CaptureService.startRecording(this)
+                            Say.show(this, getString(R.string.msg_rec_on))
+                        } else {
+                            val on = CaptureService.toggleRecording(this)
+                            Say.show(
+                                this,
+                                if (on) getString(R.string.msg_rec_on)
+                                else getString(R.string.msg_rec_off, Counts.pictures(CaptureService.savedFrames))
+                            )
+                        }
                     }
                     build()
                 },
