@@ -884,20 +884,37 @@ class BubbleService : Service() {
         publishGeometry()
     }
 
-    /** Re-measures the panel after the body folds and keeps it inside the screen. */
+    /**
+     * Re-measures the panel after its rows change, and keeps it inside the screen.
+     *
+     * The panel's length belongs to the rows it is showing, and those change with the session: the pause row is not
+     * drawn for the length of a run, and «شيل البالونة» is not drawn while a recording is live. Measured once at
+     * expandPanel and never again, the window kept the length it opened at - a gap where the pause row had been
+     * during a run, and, when the run ended and the row came back, a column that grew a row inside a window that did
+     * not, so the last row was clipped off the bottom and a control on his own panel could not be pressed.
+     *
+     * Nothing happens when the length has not moved: the panel is redrawn on a tick while a session runs, and a
+     * window call every tick for a picture that is the same is a layout for nothing.
+     */
     private fun relayoutPanel() {
         val wm = windowManager ?: return
         val v = panel ?: return
         val pp = panelParams ?: return
         val screenH = resources.displayMetrics.heightPixels
+        val width = dp(212)
         v.measure(
-            View.MeasureSpec.makeMeasureSpec(dp(212), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST)
         )
-        pp.width = dp(212)
-        pp.height = v.measuredHeight.coerceAtLeast(dp(80))
-        pp.y = max(dp(8), min(pp.y, screenH - pp.height - dp(8)))
+        val height = v.measuredHeight.coerceAtLeast(dp(80))
+        if (pp.width == width && pp.height == height) return
+        pp.width = width
+        pp.height = height
+        pp.y = max(dp(8), min(pp.y, screenH - height - dp(8)))
         runCatching { wm.updateViewLayout(v, pp) }
+        // The press path reads where our windows are to keep the bot's press off them: a rect that moved without
+        // being published is a press refused over the panel's old shape, or one let through its new one.
+        publishGeometry()
     }
 
     private fun actionRow(
@@ -1017,6 +1034,10 @@ class BubbleService : Service() {
         rowRecordLabel?.setTextColor(
             if (runningNow && !CaptureService.recording) GOLD else LABEL
         )
+        // And the window's length follows the rows that are actually drawn: the pause row and «شيل البالونة» come
+        // and go with the session, and a window measured once kept the length it opened at - a gap during a run,
+        // and the last row clipped off the bottom once the run ended.
+        relayoutPanel()
     }
 
     private fun applyState() {
