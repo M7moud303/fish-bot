@@ -116,7 +116,10 @@ object PlayBudget {
                 is Long -> move.put("t", "L").put("v", v)
                 is Int -> move.put("t", "I").put("v", v)
                 is String -> move.put("t", "S").put("v", v)
-                // A type this reader does not know is left where it is rather than guessed at.
+                // Not moved, not "safe": a value whose type this plan cannot carry stays under its old key while the
+                // rest of its slot moves, so the next read of that slot does not find it. PlayBudget writes only Long
+                // and Int today, so nothing in these prefs is in that state - but if one ever is, this is the line to
+                // teach rather than a promise that it was handled.
                 else -> continue
             }
             moves.put(move)
@@ -155,7 +158,12 @@ object PlayBudget {
             }
             e.remove(from)
         }
-        e.apply()
+        // commit, not apply: this runs in finishPendingRemoval immediately before the journal file is deleted, and
+        // the journal is the only thing that could redo the shift. apply() returns before the write reaches the
+        // disk, so a kill in that window leaves the plan gone and the moves unwritten - the exact state the plan
+        // was written down to prevent, and the one step of that flow that was not durable before the delete:
+        // applyJournal, two lines above, commits. A handful of keys on the startup path is the price.
+        e.commit()
     }
 
     /**
