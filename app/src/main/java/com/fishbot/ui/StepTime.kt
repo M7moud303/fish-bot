@@ -45,9 +45,15 @@ object StepTime {
      * restored backup puts a number in `timeoutOverrideMs` that the store never saw, and asking `overrideMs > 0`
      * named a wait the run does not use - on the line he reads to decide whether the step is fine.
      */
-    fun line(overrideMs: Long, taughtMs: Long): String {
+    fun line(overrideMs: Long, taughtMs: Long, learnedMs: Long = 0L): String {
         val mine = overrideMs in EventRows.MIN_TIMEOUT_MS..EventRows.MAX_TIMEOUT_MS
-        val inForce = EventRows.timeoutInForce(overrideMs, taughtMs)
+        // The run's number, not the store's: budgetOf hands the step WaitBudget.effective, and that takes the learned
+        // wait when it is longer than the taught one. timeoutInForce stops at the store's window, so a step whose wait
+        // grew to 18s printed 12 under the word «المتعلم» - the one word that promises the learned number, on the
+        // line he reads to decide whether the step is fine.
+        val inForce = if (mine) overrideMs else com.fishbot.learn.WaitBudget.effectiveFor(
+            EventRows.timeoutInForce(0L, taughtMs), learnedMs, 0L
+        )
         return "وقت الخطوة: " + seconds(inForce) + " ثانية — " + if (mine) "ده وقتك" else "المتعلم"
     }
 

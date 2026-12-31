@@ -1,5 +1,8 @@
 package com.fishbot
 
+import com.fishbot.record.FlowStep
+import com.fishbot.record.StepAction
+import com.fishbot.record.StepFallback
 import com.fishbot.store.EventRows
 import com.fishbot.ui.StepTime
 import org.junit.Assert.assertEquals
@@ -48,6 +51,27 @@ class StepTimeTest {
         assertFalse("the row's own number is printed as if the run used it: " + clipped, clipped.contains("200"))
         // And a row with nothing taught is the run's floor, not a zero.
         assertTrue(StepTime.line(overrideMs = 0L, taughtMs = 0L).contains("1 ثانية"))
+    }
+
+    @Test
+    fun aLearnedWaitIsTheNumberOnTheLine() {
+        // «المتعلم» promises the learned number, and the run waits by WaitBudget.effective, which takes the learned
+        // wait when it is longer than the taught one. The line read the store's number instead, so a step whose wait
+        // grew from 12 to 18 printed 12 under that word while the run waited 18.
+        val step = FlowStep(
+            id = "s1", image = "steps/s1.png", action = StepAction.TAP, timeoutMs = 12_000L,
+            fallback = StepFallback.RETRY, waitMs = 18_000L
+        )
+        val line = StepTime.line(step.timeoutOverrideMs, step.timeoutMs, step.waitMs)
+        assertTrue(line, line.contains("18"))
+        assertTrue(line, line.contains("المتعلم"))
+        assertFalse("the taught number is on a line that promises the learned one: " + line, line.contains("12"))
+        // And it is the number the run itself uses.
+        assertEquals(com.fishbot.record.budgetOf(step), 18_000L)
+        // His own number still wins over the learned one, as the run's rule says.
+        val his = step.copy(timeoutOverrideMs = 20_000L)
+        assertTrue(StepTime.line(his.timeoutOverrideMs, his.timeoutMs, his.waitMs).contains("20"))
+        assertEquals(com.fishbot.record.budgetOf(his), 20_000L)
     }
 
     @Test
