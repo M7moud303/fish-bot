@@ -715,6 +715,21 @@ object EventRows {
     }
 
     /**
+     * The numbers the crop was measured with, written onto a repaired step.
+     *
+     * [replaceStep] rewrites the picture and everything measured on it. `stable` and `stableNear` went in one at
+     * a time - the near share last, after a repair kept a verdict about a crop it had thrown away - and the two
+     * readings beside them were still missing: `cropAgeMs`, how old the frame the crop was cut from was, and
+     * `stableGapMs`, the spacing between the frames the anchor was judged on. The step page prints both to him,
+     * so a repaired step carried a warning about a picture that no longer existed, or no warning about one that
+     * had just been cut from a frame seconds old. Pure, so the carry is checked without a phone.
+     */
+    internal fun carryCropNumbers(o: org.json.JSONObject, step: com.fishbot.record.EventRecorder.Step) {
+        o.put("cropAgeMs", step.cropAgeMs)
+        o.put("stableGapMs", step.stableGapMs)
+    }
+
+    /**
      * Replaces one step's picture and everything learned about it, in place, from the step itself.
      *
      * A row he got one press wrong on had two choices: drop the step, which loses a press the event
@@ -831,6 +846,11 @@ object EventRows {
             o.put("proof", step.proofScore)
             o.put("proofRunnerUp", step.proofRunnerUp)
             o.put("stable", step.stable.toDouble())
+            // The two numbers measured on the crop itself, carried the same way and for the same reason: the
+            // page tells him «الصورة دي اتقطعت من فريم قديم بـ N» and «الماسك اتحسب على فريمين بينهم N», and a
+            // repair that kept the old values said both about a picture that no longer exists - the warning
+            // fired on a fresh crop, or stayed silent on one cut from a frame seconds old.
+            carryCropNumbers(o, step)
             // And the near share beside it, or a repaired step keeps the number measured on the picture that was
             // just thrown away - while this function removes fragile, anchor, seen, draft and record under the
             // comment that its history goes with the picture. The runner takes the fragility verdict from this

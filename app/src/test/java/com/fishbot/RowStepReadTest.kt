@@ -76,6 +76,29 @@ class RowStepReadTest {
         assertEquals(4500L, step.waitMs)
     }
 
+    /**
+     * The two numbers a repair measures on the new crop, from the writer to the reader.
+     *
+     * `carryCropNumbers` is the half of replaceStep that can be reached without a phone; the wiring into
+     * replaceStep is a line beside the stable put and has no pure seam. What this holds is the pair: the key
+     * the repair writes is a key the reader reads, which is the shape that cost three rebuilds.
+     */
+    @Test
+    fun theCropNumbersARepairWritesReachTheStep() {
+        val repaired = com.fishbot.record.EventRecorder.Step(
+            id = "s1",
+            crop = null,
+            taps = 1,
+            cropAgeMs = 2400,
+            stableGapMs = 90
+        )
+        val written = JSONObject()
+        EventRows.carryCropNumbers(written, repaired)
+        val read = read(written)
+        assertEquals(2400, read.cropAgeMs)
+        assertEquals(90, read.stableGapMs)
+    }
+
     @Test
     fun aStepWrittenBeforeTheseKeysReadsZeroAndNotAFailure() {
         val step = read(JSONObject().put("x", 10.0).put("y", 20.0))
