@@ -72,6 +72,24 @@ object StepTime {
         return n * 1000L
     }
 
+    /**
+     * The sentence under the title in the timeout dialog, which asks the same question the title does.
+     *
+     * The title says which number is in force and whose it is; this says what he can do about it. It asked
+     * `timeoutOverrideMs > 0` while the title asked the store's window, so with a number the store never took - a hand
+     * edit, a restored backup - the dialog read «وقت الخطوة: 15 ثانية — المتعلم» on one line and «ده وقتك انت اللي
+     * كتبته» on the next, with the refused number sitting in the field between them.
+     */
+    fun message(overrideMs: Long): String = when {
+        overrideMs in EventRows.MIN_TIMEOUT_MS..EventRows.MAX_TIMEOUT_MS ->
+            "ده وقتك انت اللي كتبته — رجّعه للمتعلم لو عايز اللي اتسجل."
+        // A number the store never took. It is not in force, so the title above names the taught one; the field shows
+        // what is stored so he can fix it.
+        overrideMs > 0L ->
+            "الرقم المحفوظ (" + seconds(overrideMs) + " ثانية) بره المدى ومش شغال — اللي فوق هو الوقت المتعلم."
+        else -> "ده الوقت المتعلم من التسجيل — تقدر تكتب واحد غيره."
+    }
+
     /** Whether the store would keep this number. The same bounds, read from the one place that owns them. */
     fun inBounds(ms: Long): Boolean = ms in EventRows.MIN_TIMEOUT_MS..EventRows.MAX_TIMEOUT_MS
 

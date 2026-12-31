@@ -75,6 +75,24 @@ class StepTimeTest {
     }
 
     @Test
+    fun theDialogMessageAsksTheSameQuestionAsTheTitle() {
+        // A number the store never took: the title above names the taught one, so the message cannot call the stored
+        // number his - that is three numbers in one box, which is what the dialog said before this.
+        val refused = StepTime.message(90_000L)
+        assertTrue("the refused number is not named: " + refused, refused.contains("90"))
+        assertTrue("the message does not say it is out of range: " + refused, refused.contains("بره المدى"))
+        assertFalse("the message calls it his: " + refused, refused.contains("ده وقتك"))
+        // His own number, inside the window, is still his and still resettable.
+        val mine = StepTime.message(20_000L)
+        assertTrue(mine, mine.contains("ده وقتك"))
+        assertTrue(mine, mine.contains("رجّعه للمتعلم"))
+        // And with nothing stored it is the taught number he can replace.
+        val taught = StepTime.message(0L)
+        assertTrue(taught, taught.contains("المتعلم"))
+        assertFalse(taught, taught.contains("ده وقتك"))
+    }
+
+    @Test
     fun aNumberHeTypedIsSecondsAndMillisecondsBoth() {
         assertEquals("twenty seconds", 20_000L, StepTime.parseSeconds("20"))
         assertEquals("and around a stray space", 20_000L, StepTime.parseSeconds(" 20 "))

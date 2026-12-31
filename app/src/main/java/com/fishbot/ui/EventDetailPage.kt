@@ -1068,11 +1068,9 @@ class EventDetailPage(
             .setTitle(StepTime.line(step.timeoutOverrideMs, step.timeoutMs, step.waitMs))
             .setMessage(
                 "الوقت اللي البوت بيستنى بيه الخطوة دي تظهر، " + StepTime.boundsWords() + ".\n" +
-                    if (step.timeoutOverrideMs > 0) {
-                        "ده وقتك انت اللي كتبته — رجّعه للمتعلم لو عايز اللي اتسجل."
-                    } else {
-                        "ده الوقت المتعلم من التسجيل — تقدر تكتب واحد غيره."
-                    }
+                    // The same question the title asks: a stored number outside the window is not in force, so the
+                    // message must not call it his while the line above names the taught one.
+                    StepTime.message(step.timeoutOverrideMs)
             )
             .setView(field)
             .setPositiveButton("احفظ", null)
