@@ -103,6 +103,11 @@ class EventDetailPage(
             )
         }
 
+        // The names this row was taught under before, under the one it wears now. EventRow.names has been kept
+        // since rename existed and nothing read it: a row he renamed still matches the window under an older name,
+        // and without this line that reads as a bug rather than as the record it is. Only when there is more than
+        // one name - a row that was never renamed has nothing to say here.
+        if (row.names.size > 1) column.addView(olderNamesLine())
         column.addView(PageHeader.section(activity, "الحالة"))
         column.addView(statusCard())
         column.addView(lastRunCard())
@@ -663,6 +668,23 @@ class EventDetailPage(
             setColor(color)
             cornerRadius = dp(2).toFloat()
         }
+
+    /**
+     * The other names this row has been taught under, newest first, in one line.
+     *
+     * The name it wears now is left out: it is already the title of the page. The rest are the names the window
+     * still recognises the row by, which is why a renamed row keeps matching - said so it reads as the record it
+     * is instead of as the app matching the wrong thing.
+     */
+    private fun olderNamesLine(): TextView {
+        val older = row.names.filter { it.isNotBlank() && it != row.name }
+        return TextView(activity).apply {
+            text = "اتسمى قبل كده: " + older.joinToString("، ")
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+            setTextColor(0xFF9AA0A6.toInt())
+            setPadding(dp(4), dp(2), dp(4), dp(6))
+        }
+    }
 
     private fun sectionTitle(text: String): TextView = PageHeader.section(activity, text)
 
