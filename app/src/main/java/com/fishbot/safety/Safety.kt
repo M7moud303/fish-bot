@@ -164,15 +164,28 @@ object TapGate {
      */
     private const val CLEARANCE_PX = 2f
 
-    /** Called by the guard when it allows a press. */
-    fun guardCleared(x: Float, y: Float, now: Long = System.currentTimeMillis()) {
+    /**
+     * Called by the guard when it allows a press.
+     *
+     * The monotonic clock, not the wall clock, and for the reason every gate in CaptureService already
+     * gives: [CLEARANCE_MS] is a duration, and the wall clock is not one. Read on the wall clock, a phone
+     * whose time is set back - by hand, or by a network correction - keeps a clearance alive for the
+     * length of the jump: `now - guardClearedAt` goes negative, nothing expires, and the guard's
+     * permission for a screen that no longer exists stands until the clock catches up. That permission
+     * is the one thing that lets a press leave, so the length of the jump is the length of the hole.
+     */
+    fun guardCleared(x: Float, y: Float, now: Long = android.os.SystemClock.elapsedRealtime()) {
         guardClearedAt = now
         guardClearedX = x
         guardClearedY = y
     }
 
     /** True only for the press the guard just allowed. Everything else does not leave. */
-    fun guardCovers(x: Float, y: Float, now: Long = System.currentTimeMillis()): Boolean {
+    fun guardCovers(
+        x: Float,
+        y: Float,
+        now: Long = android.os.SystemClock.elapsedRealtime()
+    ): Boolean {
         if (guardClearedAt == 0L) return false
         if (now - guardClearedAt > CLEARANCE_MS) return false
         val dx = x - guardClearedX
