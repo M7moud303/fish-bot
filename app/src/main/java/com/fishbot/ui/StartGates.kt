@@ -415,7 +415,12 @@ internal fun Activity.askIgnoreBattery(): String {
     }
     val list = Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
     return if (runCatching { startActivity(list) }.isSuccess) {
-        "فتحت قائمة توفير الطاقة — دور على BOT_303 واختار «مش محسّن»"
+        // The name the Apps list shows, read from the package manager like the two dialogs above: a hardcoded name on
+        // the one screen where he has to find this app by eye in a list of every app on the phone is the rule those
+        // two state, broken in the place it matters most.
+        "فتحت قائمة توفير الطاقة — دور على " + runCatching {
+            packageManager.getApplicationLabel(applicationInfo).toString()
+        }.getOrDefault(packageName) + " واختار «مش محسّن»"
     } else {
         "مقدرتش أفتح توفير الطاقة — من إعدادات النظام: البطارية ← توفير الطاقة"
     }
@@ -452,7 +457,7 @@ internal fun Activity.askForAccessibility() {
         .setTitle("الخدمة مقفولة على النسخة دي")
         .setMessage(
             "أندرويد بيمنع خدمة Accessibility لتطبيق متحمّل من بره. الترتيب اللي بيفتحها:\n" +
-                "1. من إعدادات إمكانية الوصول (Accessibility) دوس اسم الخدمة واقفل رسالة «السماح بالإعدادات المقيدة».\n" +
+                "1. من إعدادات إمكانية الوصول (Accessibility) دوس اسم الخدمة — تلاقيها تحت «التطبيقات التي تم تنزيلها» في آخر القائمة — واقفل رسالة «السماح بالإعدادات المقيدة».\n" +
                 "2. إعدادات ← التطبيقات ← $label ← الثلاث نقط ← «السماح بالإعدادات المقيدة».\n" +
                 "3. اكتب بصمة أو رمز الجهاز، وارجع شغّل الخدمة.\n" +
                 "ولو مفيش ثلاث نقط عندك، الجهاز مش مفعّل الحماية دي — شغّلها على طول."
@@ -489,6 +494,10 @@ internal fun Activity.askForOverlay() {
         return
     }
     noteOverlayAttempt()
+    // The dialog has been seen: the next press opens the page again instead of repeating it. Without this the second
+    // press took this branch for ever - the dialog only offers app info, and the page that grants the overlay was
+    // never opened again, so the way out of the guarded install was a dialog that repeated.
+    noteOverlayUnlockSent()
     // The name the Apps list shows, read the same way the accessibility dialog reads it. It is BOT_303,
     // not Fish Bot: a hardcoded name here sent him looking for an entry that is not on his phone.
     val label = runCatching {
@@ -520,7 +529,7 @@ internal fun Activity.askForOverlayPermission() {
         android.net.Uri.parse("package:$packageName")
     )
     if (!android.provider.Settings.canDrawOverlays(this) &&
-        com.fishbot.capture.BubbleControl.guardedInstall(this) && overlayAttempted()
+        com.fishbot.capture.BubbleControl.guardedInstall(this) && overlayAttempted() && !overlayUnlockSent()
     ) {
         askForOverlay()
         return
@@ -598,3 +607,15 @@ internal fun Activity.accessibilityUnlockSent(): Boolean =
 
 internal fun Activity.overlayAttempted(): Boolean =
     getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE).getBoolean(HomeActivity.KEY_OVERLAY_SENT, false)
+
+/** Whether the restricted-settings dialog has been shown for the overlay: once seen, the press opens the page. */
+internal fun Activity.noteOverlayUnlockSent() {
+    getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE)
+        .edit().putBoolean(KEY_OVERLAY_UNLOCK, true).apply()
+}
+
+internal fun Activity.overlayUnlockSent(): Boolean =
+    getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE)
+        .getBoolean(KEY_OVERLAY_UNLOCK, false)
+
+private const val KEY_OVERLAY_UNLOCK = "overlay_unlock_sent"
