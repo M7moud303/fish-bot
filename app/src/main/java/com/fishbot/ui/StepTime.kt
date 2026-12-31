@@ -39,13 +39,17 @@ object StepTime {
     /**
      * Which number is in force, and whose it is.
      *
-     * Two cases and no third: a stored override inside the bounds is his, and anything else means the
-     * taught number is the one the run waits by. The store already zeroes an override outside the
-     * bounds on the way in, so this only has to say which of the two it has.
+     * Two cases and no third: an override inside the bounds is his, and anything else means the taught number is
+     * the one the run waits by. The number comes from [EventRows.timeoutInForce], the same function the two
+     * production callers use, because the row file is not the only writer of a row: a hand edit, an older build or a
+     * restored backup puts a number in `timeoutOverrideMs` that the store never saw, and asking `overrideMs > 0`
+     * named a wait the run does not use - on the line he reads to decide whether the step is fine.
      */
-    fun line(overrideMs: Long, taughtMs: Long): String =
-        if (overrideMs > 0) "وقت الخطوة: " + seconds(overrideMs) + " ثانية — ده وقتك"
-        else "وقت الخطوة: " + seconds(taughtMs) + " ثانية — المتعلم"
+    fun line(overrideMs: Long, taughtMs: Long): String {
+        val mine = overrideMs in EventRows.MIN_TIMEOUT_MS..EventRows.MAX_TIMEOUT_MS
+        val inForce = EventRows.timeoutInForce(overrideMs, taughtMs)
+        return "وقت الخطوة: " + seconds(inForce) + " ثانية — " + if (mine) "ده وقتك" else "المتعلم"
+    }
 
     /**
      * What he typed, in milliseconds, or null when it is not a whole number of seconds at all.

@@ -34,6 +34,23 @@ class StepTimeTest {
     }
 
     @Test
+    fun aNumberTheRunWouldNotUseIsNotShownAsHis() {
+        // A row carrying 90000 - a hand edit, an older build, a restored backup - is not a number the run waits by:
+        // timeoutInForce refuses it and the loop uses the taught one. The page said «90 ثانية — ده وقتك» about a
+        // step that waits fifteen, on the line he reads to decide whether the step is fine.
+        val line = StepTime.line(overrideMs = 90_000L, taughtMs = 15_000L)
+        assertTrue("the number in force is not on the line: " + line, line.contains("15"))
+        assertTrue("the line does not say the number was taught: " + line, line.contains("المتعلم"))
+        assertFalse("the line claims a number the run does not wait by: " + line, line.contains("وقتك"))
+        // The taught number is clipped the way the run clips it, so a row holding 200 seconds does not print 200.
+        val clipped = StepTime.line(overrideMs = 0L, taughtMs = 200_000L)
+        assertTrue("the clipped number is not on the line: " + clipped, clipped.contains("120"))
+        assertFalse("the row's own number is printed as if the run used it: " + clipped, clipped.contains("200"))
+        // And a row with nothing taught is the run's floor, not a zero.
+        assertTrue(StepTime.line(overrideMs = 0L, taughtMs = 0L).contains("1 ثانية"))
+    }
+
+    @Test
     fun aNumberHeTypedIsSecondsAndMillisecondsBoth() {
         assertEquals("twenty seconds", 20_000L, StepTime.parseSeconds("20"))
         assertEquals("and around a stray space", 20_000L, StepTime.parseSeconds(" 20 "))
