@@ -881,7 +881,14 @@ object EventRows {
             // Only when the control is the same one: a repair that lands on a different control has nothing to hang
             // the old history on. The two candidate paths remove the record with the control for exactly that
             // reason, and their comments say so.
-            if (!sameControl) o.remove("record")
+            if (!sameControl) {
+                o.remove("record")
+            } else {
+                // Same control: its history stays. The scores and the best score were measured on the crop being
+                // replaced, and they are the only thing that moves a bar - so the new picture starts at the taught
+                // number and earns its own.
+                (o.opt("record") as? JSONObject)?.let { o.put("record", StepCarry.recordForNewPicture(it)) }
+            }
             doc.put("updatedAt", System.currentTimeMillis())
         }
         if (!changed) {
@@ -1576,6 +1583,12 @@ object EventRows {
                 // One old step is inherited once only, or two new steps would share one history.
                 byControl[control]?.remove(same)
                 for (key in CARRIED_KEYS) if (same.has(key)) fresh.put(key, same.get(key))
+                // The control's history comes with it; the old picture's scores do not, because the scores are what
+                // lowers the bar and this step now shows a different crop. Written back as a copy - the record in
+                // `fresh` is the same instance as the old step's.
+                (fresh.opt("record") as? JSONObject)?.let {
+                    fresh.put("record", StepCarry.recordForNewPicture(it))
+                }
             } else if (legacy) {
                 // No picture to compare: only his own decision travels, and only by slot - and his own
                 // decision is two things now: which way to fall back, and how long to wait. A row taught

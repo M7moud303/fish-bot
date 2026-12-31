@@ -1,5 +1,8 @@
 package com.fishbot.record
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /**
  * What a step keeps when it is taught again, by control - one list, for both writers.
  *
@@ -52,6 +55,26 @@ object StepCarry {
      */
     fun keepsHistory(oldControl: String, newControl: String): Boolean =
         newControl.isNotBlank() && oldControl == newControl
+
+    /**
+     * The record as it should cross into a step that shows a new picture of the same control.
+     *
+     * The attempts and the hits belong to the button he presses and come with it. The scores and the best score were
+     * measured on the crop that no longer exists - and the scores are the only thing that lowers a bar
+     * (AdaptiveThreshold.effective reads them and nothing else). Carried whole, a repair handed the new picture a bar
+     * the old one earned: the step ran at a number nothing had measured on the picture it now shows, which is the one
+     * direction this file's own rule forbids.
+     *
+     * A copy, not the argument: the carry paths put the same instance into the new step, so mutating it here would
+     * also clear the record of the step it was carried from.
+     */
+    fun recordForNewPicture(record: JSONObject): JSONObject {
+        val out = JSONObject()
+        for (key in record.keys()) out.put(key, record.get(key))
+        out.put("scores", JSONArray())
+        out.put("bestScore", -1.0)
+        return out
+    }
 
     /**
      * The keys that are deliberately not carried: every one of them is a measurement of the picture that was just

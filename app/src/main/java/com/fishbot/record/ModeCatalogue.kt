@@ -731,7 +731,14 @@ object ModeCatalogue {
             // and a control taught on a new picture starts clean.
             val control = com.fishbot.store.EventRows.controlKey(crop)
             if (control.isNotBlank()) fresh.put(CONTROL, control)
-            carried[control]?.let { same -> for (key in CARRIED) if (same.has(key)) fresh.put(key, same.get(key)) }
+            carried[control]?.let { same ->
+                for (key in CARRIED) if (same.has(key)) fresh.put(key, same.get(key))
+                // The row path's rule, for the mode path's own writer: the control's history comes with it, the old
+                // picture's scores do not - they are what lowers a bar, and the crop is new.
+                (fresh.opt("record") as? org.json.JSONObject)?.let {
+                    fresh.put("record", StepCarry.recordForNewPicture(it))
+                }
+            }
             array.put(fresh)
             // The same shape the row path writes: a block that repeats, from this step to the one
             // marked loopEnd.
