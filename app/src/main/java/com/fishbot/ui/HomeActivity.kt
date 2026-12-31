@@ -3296,7 +3296,16 @@ class HomeActivity : Activity(), PageHost {
 
     // The arithmetic lives in RowsStamp, with the bench's own term and its reason: a bench writes no updatedAt, and
     // the list draws the bench three ways, so a run that benched a row left it looking playable.
-    private fun rowsStamp(): Long = RowsStamp.of(rows)
+    private fun rowsStamp(): Long {
+        // Today's state is FlowState's, not the row file's, so the page has to be told which rows it is drawing that
+        // way - the stamp cannot see it from the rows alone.
+        val state = FlowState(this)
+        val played = rows.filter {
+            val today = state.status(it.id)
+            today == FlowState.DONE || today == FlowState.UNCONFIRMED
+        }.map { it.id }.toSet()
+        return RowsStamp.of(rows, played)
+    }
 
     private fun buildEventsListPage(): android.widget.FrameLayout {
         eventsListStamp = rowsStamp()

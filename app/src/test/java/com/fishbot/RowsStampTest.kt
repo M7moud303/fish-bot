@@ -43,4 +43,25 @@ class RowsStampTest {
         // And an edit still moves it, which is what the stamp was for before the bench.
         assertNotEquals(RowsStamp.of(rows), RowsStamp.of(listOf(row("a", updatedAt = 1_700_000_001_000L), row("b"))))
     }
+
+    @Test
+    fun todaysStateMovesTheStampEvenThoughTheRowFileDoesNot() {
+        val rows = listOf(row("a"), row("b"))
+        val none = RowsStamp.of(rows)
+        // A run finished row a today: FlowState's own prefs, no updatedAt, and the line now says «اتلعب النهاردة».
+        assertNotEquals(none, RowsStamp.of(rows, setOf("a")))
+        // And which row was played matters, not how many.
+        assertNotEquals(RowsStamp.of(rows, setOf("a")), RowsStamp.of(rows, setOf("b")))
+        assertEquals(RowsStamp.of(rows, setOf("a")), RowsStamp.of(rows, setOf("a")))
+    }
+
+    @Test
+    fun aStopNoteMovesTheStampAndBelongsToItsRow() {
+        val before = listOf(row("a"), row("b"))
+        val noted = listOf(row("a"), EventRow(id = "b", name = "b", stopNote = "الخطوة مش ظهرت في وقتها"))
+        assertNotEquals(RowsStamp.of(before), RowsStamp.of(noted))
+        // The same sentence on another row is another fact.
+        val onA = listOf(EventRow(id = "a", name = "a", stopNote = "الخطوة مش ظهرت في وقتها"), row("b"))
+        assertNotEquals(RowsStamp.of(noted), RowsStamp.of(onA))
+    }
 }

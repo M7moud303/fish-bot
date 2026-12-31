@@ -16,11 +16,23 @@ import com.fishbot.store.EventRow
  *
  * The term is the set of benched rows, not their count: benching one row and approving another in the same interval
  * leaves a count the same and the list stale.
+ *
+ * Two more things the line draws are written outside the row document as well, and a running session changes both:
+ * today's state («اتلعب النهاردة», «اتلعب — النهاية مش متأكدة») lives in FlowState's own prefs, and the stop note comes
+ * from the review state EventStore.noteFailure writes - and the store writes no `updatedAt` at all. An open list over a
+ * session that finishes or stops a row showed a bench that was current beside a day state and a stop reason that were
+ * not, which reads worse than all three being stale. So both have terms here too, and the page stamps from the same
+ * function it draws from.
  */
 object RowsStamp {
 
-    fun of(rows: List<EventRow>): Long =
+    fun of(rows: List<EventRow>, playedToday: Set<String> = emptySet()): Long =
         rows.size.toLong() * 1_000_003L +
             (rows.maxOfOrNull { it.updatedAt } ?: 0L) +
-            rows.filter { it.benched }.sumOf { it.id.hashCode().toLong() }
+            rows.filter { it.benched }.sumOf { it.id.hashCode().toLong() } +
+            // The day's own state, by row: a set, because which row was played matters and a count would let one
+            // row's finish hide another's.
+            playedToday.sumOf { it.hashCode().toLong() } +
+            // The stop note, with the row it belongs to: the same sentence on another row is another fact.
+            rows.filter { it.stopNote.isNotBlank() }.sumOf { (it.id + "\u0000" + it.stopNote).hashCode().toLong() }
 }
