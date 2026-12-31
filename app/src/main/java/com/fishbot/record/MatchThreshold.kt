@@ -175,6 +175,29 @@ object MatchThreshold {
      */
     fun fragileVerdict(share: Float, flagged: Boolean, measured: Boolean): Boolean =
         (measured && flagged) || taughtFragile(share)
+
+    /**
+     * The same verdict, read off a stored step the way the runner reads it.
+     *
+     * "Measured" comes from the writer's own sentinel, not from a comparison against zero: the recorder stores -1
+     * for "no anchor" and 0 for a measured zero ([AnchorReading.UNMEASURED]), and a row taught before the near share
+     * was kept reads the loader's default 0.0. So `stableNear >= 0f` says a reading exists - including the measured
+     * zero that is fragile - and -1 says the anchor came back null.
+     *
+     * The share is the near one when it was measured, the wide one otherwise: the fragile rule was tuned on a pair
+     * one frame apart, and the wide number is taken from an older frame.
+     *
+     * Reading "measured" as `stable > 0f || stableNear > 0f` instead is the defect this replaces: it computed the
+     * verdict's own input from the two numbers the verdict describes, so a picture with no still cell on either -
+     * 0/0, the one case the flag was written for - came back not fragile and the press dropped without the
+     * confirmed shot, on an element that had moved.
+     */
+    fun storedFragile(stable: Float, stableNear: Float, flagged: Boolean): Boolean =
+        fragileVerdict(
+            share = if (stableNear > 0f) stableNear else stable,
+            flagged = flagged,
+            measured = stableNear >= 0f
+        )
     /**
      * What a placement has to score on the edge route to be worth proposing.
      *
