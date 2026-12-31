@@ -3294,8 +3294,9 @@ class HomeActivity : Activity(), PageHost {
      */
     private var eventsListStamp: Long = 0L
 
-    private fun rowsStamp(): Long =
-        rows.size.toLong() * 1_000_003L + (rows.maxOfOrNull { it.updatedAt } ?: 0L)
+    // The arithmetic lives in RowsStamp, with the bench's own term and its reason: a bench writes no updatedAt, and
+    // the list draws the bench three ways, so a run that benched a row left it looking playable.
+    private fun rowsStamp(): Long = RowsStamp.of(rows)
 
     private fun buildEventsListPage(): android.widget.FrameLayout {
         eventsListStamp = rowsStamp()
