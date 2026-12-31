@@ -78,8 +78,14 @@ object TodayClock {
      * a phone that is somewhere else without moving this phone, and so the comparison is a fact
      * about two readings rather than about when they happened to be taken.
      */
-    fun read(nowMillis: Long, zone: ZoneId, previous: Today?): DayReading {
-        val date = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+    fun read(nowMillis: Long, zone: ZoneId, previous: Today?, dayStartHour: Int = 0): DayReading {
+        // The day starts at [dayStartHour] local time, not at midnight. The game's day starts at its own server
+        // reset, which is hours away from local midnight: between the two, every row that was «تم» flipped back to
+        // «لسه», the nightly run replayed the same content for nothing, and the cap was spent on a game day that had
+        // not begun. Shifting the instant back by the hour before taking the date is what moves the boundary; 0 is
+        // midnight, which is exactly what every stored day key was written under.
+        val shifted = nowMillis - dayStartHour.coerceIn(0, 23) * 3_600_000L
+        val date = Instant.ofEpochMilli(shifted).atZone(zone).toLocalDate()
         val today = Today(
             dayKey = date.toString(),
             date = date,
@@ -100,7 +106,8 @@ object TodayClock {
     }
 
     /** Today with nothing to compare against. */
-    fun of(nowMillis: Long, zone: ZoneId): Today = read(nowMillis, zone, null).today
+    fun of(nowMillis: Long, zone: ZoneId, dayStartHour: Int = 0): Today =
+        read(nowMillis, zone, null, dayStartHour).today
 
     /**
      * A reading rebuilt from a stored day key and zone, for comparing the next reading with the last

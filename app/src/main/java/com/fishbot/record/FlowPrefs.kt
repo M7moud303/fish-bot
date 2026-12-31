@@ -18,6 +18,20 @@ object FlowPrefs {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * The hour the app's day starts, 0-23, local time.
+     *
+     * The game's day starts at its own server reset, not at local midnight, and the two are hours apart: between them
+     * every row that was «تم» flipped back to «لسه», the nightly run replayed the same content for nothing, and the cap
+     * was spent on a game day that had not begun. 0 is local midnight, which is what every build before this did, so
+     * a phone that never sets it behaves exactly as it did.
+     */
+    fun dayStartHour(context: Context): Int = prefs(context).getInt("dayStartHour", 0).coerceIn(0, 23)
+
+    fun setDayStartHour(context: Context, hour: Int) {
+        prefs(context).edit().putInt("dayStartHour", hour.coerceIn(0, 23)).apply()
+    }
+
     private fun key(profileId: String, suffix: String) = "$profileId.$suffix"
 
     fun order(context: Context, profileId: String): List<String> {

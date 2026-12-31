@@ -60,7 +60,9 @@ object TodaySource {
         zone: ZoneId = ZoneId.systemDefault()
     ): DayReading {
         val previous = cached ?: saved(context)
-        val reading = TodayClock.read(nowMillis, zone, previous)
+        // The hour the day starts is read here, once per reading, so the marks, the report and the run all agree
+        // about which day it is. It is 0 unless he set it: local midnight is what every build before this did.
+        val reading = TodayClock.read(nowMillis, zone, previous, FlowPrefs.dayStartHour(context))
         cached = reading.today
         checkedAt = nowMillis
         if (previous == null || previous.dayKey != reading.today.dayKey || previous.zoneId != reading.today.zoneId) {

@@ -102,4 +102,28 @@ class TodayTest {
         assertEquals("2026-12-25", TodayClock.of(instant, tokyo).dayKey)
         assertTrue(TodayClock.of(instant, ZoneOffset.UTC).dayKey == "2026-12-24")
     }
+
+    @Test
+    fun theDayCanStartAtAnHourHeSets() {
+        // The game's day starts at its own server reset, not at local midnight. With the hour set to 6, a run at
+        // 02:00 is still the day before - so the rows he already finished do not flip back to «لسه» and the nightly
+        // run does not replay them.
+        assertEquals("2026-12-23", TodayClock.of(at(cairo, "2026-12-24", hour = 2), cairo, dayStartHour = 6).dayKey)
+        assertEquals("2026-12-24", TodayClock.of(at(cairo, "2026-12-24", hour = 7), cairo, dayStartHour = 6).dayKey)
+        // At the boundary itself the new day has begun.
+        assertEquals("2026-12-24", TodayClock.of(at(cairo, "2026-12-24", hour = 6), cairo, dayStartHour = 6).dayKey)
+    }
+
+    @Test
+    fun zeroIsTheMidnightEveryBuildBeforeThisUsed() {
+        // The default, and what a phone that never sets the hour gets: the same answer as no argument at all.
+        val instant = at(cairo, "2026-12-24", hour = 2)
+        assertEquals("2026-12-24", TodayClock.of(instant, cairo).dayKey)
+        assertEquals(TodayClock.of(instant, cairo).dayKey, TodayClock.of(instant, cairo, dayStartHour = 0).dayKey)
+        // And the change it reports is still a day change at the shifted boundary, not a zone change.
+        val before = TodayClock.of(at(cairo, "2026-12-23", hour = 23), cairo, dayStartHour = 6)
+        val after = TodayClock.read(at(cairo, "2026-12-24", hour = 6), cairo, before, dayStartHour = 6)
+        assertEquals(DayChange.NEW_DAY, after.change)
+        assertEquals("2026-12-24", after.today.dayKey)
+    }
 }

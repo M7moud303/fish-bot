@@ -262,7 +262,7 @@ object LedgerShare {
         // with no boundary, so two halves of one file disagreed about what «today» means. Every line
         // carries its own epoch in t=, so the day is knowable per line and is used now: today's lines
         // are pasted, anything older is summarised in one line instead.
-        val (todayLines, earlierLines) = split(ledgerLines, dayStartMs())
+        val (todayLines, earlierLines) = split(ledgerLines, dayStartMs(context))
         // Then by account, within the day: the capture track writes acct= on every new line, and an
         // attempt under one account read beside another's is the mix-up this file exists to avoid.
         // Every line already on his phone has no acct=, so those land in one unnamed block instead of
@@ -556,8 +556,14 @@ object LedgerShare {
     }
 
     /** Local midnight of today, the same clock the file's own day label is written in. */
-    private fun dayStartMs(): Long = java.util.Calendar.getInstance().apply {
-        set(java.util.Calendar.HOUR_OF_DAY, 0)
+    /**
+     * Local midnight of the app's day, moved to the hour he set.
+     *
+     * The same hour [TodaySource] reads, from the same setting: the file's «today» and the marks the runner keeps
+     * are one boundary, and two ways of computing it would drift apart on the first phone that sets one.
+     */
+    private fun dayStartMs(context: android.content.Context): Long = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, FlowPrefs.dayStartHour(context))
         set(java.util.Calendar.MINUTE, 0)
         set(java.util.Calendar.SECOND, 0)
         set(java.util.Calendar.MILLISECOND, 0)
