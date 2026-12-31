@@ -5526,13 +5526,6 @@ class HomeActivity : Activity(), PageHost {
             return false
         }
         if (consentPending) return false
-        // The rows could not be read: the button says so and the press must not open teaching over a list that is
-        // empty because the read failed rather than because he has none. Same sentence as the button, so the two
-        // surfaces cannot disagree about one state.
-        if (rowsFailed) {
-            Say.refuse(this, "مقدرتش أقرا الأحداث — اقفل الصفحة وافتحها تاني")
-            return false
-        }
         if (!startAllowed()) {
             // The gates refused, so the start never happened and nothing may stay armed: the row and
             // the badge flags used to survive a refused press, and the next press then turned into a
@@ -5540,6 +5533,20 @@ class HomeActivity : Activity(), PageHost {
             pendingRow = null
             pendingBadgeStart = false
             pendingAutopilot = false
+            return false
+        }
+        // After the gates, not before them: the button's own order is gates first - `Gates.startButton` puts
+        // rowsUnreadable after the service, the overlay, the notifications and safe mode - and safe mode is cleared
+        // by a check this very press runs. Refusing here first left a phone in safe mode with a failing row read
+        // unable to reach the check the button named: the button said «الدوسة بتعمل فحص الأمان» and the press answered
+        // «مقدرتش أقرا الأحداث» without ever running it, so safe mode stayed stuck and nothing started. The same
+        // mismatch on the overlay and the notifications, where the button said the press opens something and the press
+        // opened nothing.
+        //
+        // Still ahead of the verdict dispatch, so teaching never opens over a list that was not read: the refusal has
+        // to stand between the gates and the teaching branch.
+        if (rowsFailed) {
+            Say.refuse(this, "مقدرتش أقرا الأحداث — اقفل الصفحة وافتحها تاني")
             return false
         }
         // The gates can change the state the verdict was read from, and safe mode is the one gate a
