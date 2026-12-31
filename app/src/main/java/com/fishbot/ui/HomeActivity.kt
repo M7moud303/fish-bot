@@ -2429,6 +2429,18 @@ class HomeActivity : Activity(), PageHost {
         // chevron all do it (closeTopOverHome, and stopTeachOfPage on the arrow); this word closed the
         // page and left the recording running, which is the same exit in two states - the thing the
         // chevron fix was written to end.
+        // «الحدث» is the one word that can point at nothing by the time it is pressed. Whether it is
+        // drawn is decided once, when the bar is built, and the row it remembers can be deleted while
+        // the page carrying the bar is open - «امسح الصف» on the row's own page does exactly that,
+        // and the door he comes back to still wears the word. The close ran first and the open never
+        // happened, so the press landed him on home: a word that promised a row and gave him the page
+        // he did not ask for, with nothing said about why. Asked before the close, the press leaves
+        // him where he was and says what happened.
+        val row = if (slot == PageBar.Slot.ROW) PageBar.lastRow(this) else null
+        if (slot == PageBar.Slot.ROW && row == null) {
+            Say.refuse(this, "الحدث اللي كنت فيه اتشال — افتح حدث تاني من الشجرة")
+            return
+        }
         // The page standing on the door is the one whose teach this is, if any: the word closes it,
         // so it leaves the way the other three doors leave.
         stopTeachOfPage(openPageOverHome())
@@ -2436,7 +2448,7 @@ class HomeActivity : Activity(), PageHost {
         when (slot) {
             PageBar.Slot.HOME -> Unit
             PageBar.Slot.TREE -> openTreePage()
-            PageBar.Slot.ROW -> PageBar.lastRow(this)?.let { openRowPage(it) }
+            PageBar.Slot.ROW -> row?.let { openRowPage(it) }
             PageBar.Slot.GALLERY -> openGalleryPage()
             PageBar.Slot.LOG -> showAppLog()
         }
