@@ -138,14 +138,43 @@ object SafetyCheck {
      * be empty, and «فحص الأمان مش عدّى — » with nothing after the dash is a sentence that accuses
      * without saying of what.
      */
-    fun refusalLine(reason: String, failures: List<String>): String {
+    fun refusalLine(reason: String, failures: List<String>, build: String = ""): String {
         val why = failures.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-        val parts = ArrayList<String>(4)
+        val parts = ArrayList<String>(5)
         if (reason.isNotBlank()) parts.add(reason.trim())
         parts.add(if (why == null) "فحص الأمان مش عدّى" else "فحص الأمان مش عدّى — " + why)
+        parts.addAll(tail(build))
+        return parts.joinToString(" · ")
+    }
+
+    /**
+     * The same line for the other refusal the app makes on its own: safe mode, which the service arms after
+     * two deaths it caused and then closes the start with.
+     *
+     * It cannot go through [refusalLine]: that one says a check did not pass, and safe mode armed by crashes
+     * is not a failed check - the check may never have run. So the sentence carries what safe mode has to say
+     * for itself, the reason it was armed, and the same tail: the run did not start, the log is where it is,
+     * and which build this is.
+     */
+    fun safeModeRefusalLine(reason: String, why: String, build: String = ""): String {
+        val parts = ArrayList<String>(5)
+        if (reason.isNotBlank()) parts.add(reason.trim())
+        parts.add("الوضع الآمن شغال" + if (why.isBlank()) "" else " — " + why.trim())
+        parts.addAll(tail(build))
+        return parts.joinToString(" · ")
+    }
+
+    /**
+     * The three facts every refusal from this file ends with, in the same order and the same words: the run did
+     * not start, the log is where he can send it from, and the build it happened on - which is the one thing a
+     * sentence read on a phone cannot be asked for later.
+     */
+    private fun tail(build: String): List<String> {
+        val parts = ArrayList<String>(3)
         parts.add("التشغيل ما بدأش")
         parts.add("ابعتلي السجل من «متقدم» ← «شارك سجل التشغيل»")
-        return parts.joinToString(" · ")
+        build.trim().takeIf { it.isNotEmpty() }?.let { parts.add("بناء " + it) }
+        return parts
     }
 
     /** Runs the check only when this build has not passed it yet. */

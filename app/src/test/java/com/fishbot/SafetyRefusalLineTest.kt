@@ -48,4 +48,30 @@ class SafetyRefusalLineTest {
         val plain = SafetyCheck.refusalLine("", listOf("marker بتاخد الفوكس"))
         assertFalse(plain, plain.contains("وقف مرتين"))
     }
+
+    @Test
+    fun theBuildGoesOnTheEndAndOnlyWhenThereIsOne() {
+        val line = SafetyCheck.refusalLine("", listOf("marker بتاخد الفوكس"), "0.6(1753)")
+        assertTrue(line, line.endsWith(" · بناء 0.6(1753)"))
+        // The sentence a page shows carries no build: it is read on the phone he is holding.
+        val onPage = SafetyCheck.refusalLine("", listOf("marker بتاخد الفوكس"))
+        assertFalse(onPage, onPage.contains("بناء"))
+    }
+
+    @Test
+    fun aSafeModeRefusalIsNotAFailedCheck() {
+        val line = SafetyCheck.safeModeRefusalLine(
+            "البوت وقف مرتين من غير ما تطلبه — وده كان كراش في التطبيق نفسه",
+            "الخدمة رجعت لوحدها مرتين",
+            "0.6(1753)"
+        )
+        // What safe mode has to say, then why it was armed, then the same three facts every refusal ends with.
+        assertTrue(line, line.startsWith("البوت وقف مرتين من غير ما تطلبه"))
+        assertTrue(line, line.contains("الوضع الآمن شغال — الخدمة رجعت لوحدها مرتين"))
+        assertTrue(line, line.contains("التشغيل ما بدأش"))
+        assertTrue(line, line.contains("شارك سجل التشغيل"))
+        assertTrue(line, line.endsWith("بناء 0.6(1753)"))
+        // Safe mode armed by crashes is not a check that failed, and the line must not say one did.
+        assertFalse(line, line.contains("فحص الأمان مش عدّى"))
+    }
 }

@@ -1174,7 +1174,13 @@ class CaptureService : Service() {
         val check = SafetyCheck.ensure(this)
         if (!check.passed) {
             log("safety check failed: ${check.failures.joinToString("; ")}")
-            TapGate.close("فحص الأمان مش عدّى")
+            // The starts that come straight here never ask the page's gates - a row or a mode started from the
+            // events page, and a service the system restarted - so this refusal has to leave its sentence where
+            // the page reads it, exactly as the notification gate below does with its own. Without it a failing
+            // check is a row that never starts with the reason in a file he has no prompt to open.
+            val why = SafetyCheck.refusalLine("", check.failures, SafetyCheck.buildTag(this))
+            LiveStatus.onRefusal(why)
+            TapGate.close(why)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -1261,10 +1267,17 @@ class CaptureService : Service() {
             // closed, and the start goes on - the alternative was turning the bot off again over
             // crashes he had already answered by hand, and telling him the reason was the crashes.
             if (SafetyGuard.armOnItsOwn(this, why)) {
-                TapGate.close("الوضع الآمن: $why")
+                // And the same sentence for this refusal, which is the other one the app makes with no page
+                // behind it: the start it closes was a restart it caused, so nothing on the page was ever
+                // asked, and safe mode alone on a row he pressed reads as a button that does nothing.
+                val line = SafetyCheck.safeModeRefusalLine(
+                    SafetyGuard.safeSentence(this), why, SafetyCheck.buildTag(this)
+                )
+                LiveStatus.onRefusal(line)
+                TapGate.close(line)
                 autopilotEnabled = false
                 runCatching { stopService(Intent(this, BubbleService::class.java)) }
-                log("safe mode: refusing to start ($why)")
+                log("safe mode: refusing to start ($line)")
                 stopSelf()
                 return START_NOT_STICKY
             }
