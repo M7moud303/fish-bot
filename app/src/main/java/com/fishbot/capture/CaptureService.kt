@@ -471,6 +471,18 @@ class CaptureService : Service() {
             private set
         @Volatile private var activeService: CaptureService? = null
 
+        /**
+         * Whether a runner is alive on the live session - the one fact [pause] refuses on.
+         *
+         * Public because the bubble's panel draws its pause row from it. The panel's own rule is that the
+         * control which does not apply is not drawn, and it drew «إيقاف مؤقت» through every run while the
+         * press answered «فيه رن شغال — اقفله الأول» about a row that could not work. One reader, so the row
+         * and the refusal cannot disagree about whether a run is live.
+         */
+        @JvmStatic
+        val runLive: Boolean
+            get() = activeService?.let { it.flowRunner != null || it.modeRunner != null } == true
+
         /** Counts one ImageReader delivery: the mirror is alive. Never the app's frame rate. */
         @JvmStatic
         fun recordCaptureCallback(now: Long = SystemClock.elapsedRealtime()) {
@@ -750,7 +762,9 @@ class CaptureService : Service() {
         fun pause(): Boolean {
             if (!running) return false
             val service = activeService
-            if (service != null && (service.flowRunner != null || service.modeRunner != null)) {
+            // The same reader the bubble's panel draws its row from: a row that is not drawn cannot be
+            // pressed, and this is the answer the two of them share.
+            if (runLive && service != null) {
                 service.log("pause refused: a run is live")
                 com.fishbot.ui.Say.show(service, "فيه رن شغال — اقفله الأول وبعدين أوقف الالتقاط")
                 return false

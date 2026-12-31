@@ -929,10 +929,15 @@ class BubbleService : Service() {
         // One control for the state the panel is in, not two opposing ones side by side: the header
         // already says which state it is («متوقف» / «بيصور»), so offering «استئناف» and «إيقاف مؤقت»
         // together made the panel disagree with itself. The one that does not apply is not drawn.
+        // And never while a runner is alive: pause() refuses that state, because pausing the frames stops
+        // the run dead. The panel's own rule is that the control which does not apply is not drawn, and this
+        // is the one state it forgot - «إيقاف مؤقت» was drawn through every run, and its press answered
+        // «فيه رن شغال — اقفله الأول» about a row he had just pressed on the panel.
+        val canPause = runningNow && !paused && !CaptureService.runLive
         rowResume?.visibility = if (runningNow && paused) View.VISIBLE else View.GONE
-        rowPause?.visibility = if (runningNow && !paused) View.VISIBLE else View.GONE
+        rowPause?.visibility = if (canPause) View.VISIBLE else View.GONE
         rowResume?.isEnabled = runningNow && paused
-        rowPause?.isEnabled = runningNow && !paused
+        rowPause?.isEnabled = canPause
         rowRecord?.apply {
             isEnabled = runningNow
             alpha = if (runningNow) 1f else 0.35f
