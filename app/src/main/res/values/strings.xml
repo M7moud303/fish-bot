@@ -169,7 +169,7 @@
     <!-- Why a teach run produced nothing: one sentence per cause, in one place -->
     <string name="cause_none"></string>
     <string name="cause_service_off">مفيش تسجيل: خدمة Accessibility مقفولة — شغّلها من إعدادات إمكانية الوصول (Accessibility)</string>
-    <string name="cause_capture_refused">مفيش صور: التقاط الشاشة اترفض — هسجل لمسات بس، والصور محتاجة موافقتك</string>
+    <string name="cause_capture_refused">مفيش صور: التقاط الشاشة اترفض — الصور محتاجة موافقتك</string>
     <string name="cause_no_frames">مفيش صور وصلت من الشاشة في الجلسة دي — وصل 0 صورة</string>
     <string name="cause_no_touches">مفيش لمسات بتوصل من اللعبة — من غيرها مفيش خطوات</string>
     <string name="cause_no_change">اللمسات وصلت بس الشاشة ما اتغيرتش بعدها — دوس على حاجة واضحة</string>
