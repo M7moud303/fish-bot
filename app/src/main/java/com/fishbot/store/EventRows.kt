@@ -2323,8 +2323,9 @@ object EventRows {
         // The recorder's verdict, which is the only way the runner can tell a measured zero from an unmeasured one.
         fragile = o.optBoolean("fragile", false),
         // The near pair's share: what fragile and the press are judged on. Absent on a row taught before it
-        // existed, and 0 then - the runner falls back to `stable`, exactly as it did before the split.
-        stableNear = o.optDouble("stableNear", 0.0).toFloat(),
+        // existed, and -1 then - the recorder's own word for "no reading", which is not the same as the measured
+        // zero a crop that genuinely moved answers. The runner falls back to `stable` for both.
+        stableNear = o.optDouble("stableNear", -1.0).toFloat(),
         // The budget this step earned from its own hits, or 0 for the taught one. Written by the
         // recorder and never read back here: the only reader loaded a profile rather than the row, so
         // every row step waited its taught timeout however well it had done.

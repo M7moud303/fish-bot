@@ -168,9 +168,14 @@ data class FlowStep(
     val stable: Float = 0f,
     /**
      * The share that held still against the nearest frame at teach time, which is the pair the fragile rule
-     * was tuned on. 0 or less when the row was taught before this was kept, and the runner then reads [stable].
+     * was tuned on. -1 when the row was taught before this was kept, and the runner then reads [stable].
+     *
+     * -1 is the recorder's own word for "no reading" ([com.fishbot.record.AnchorReading.UNMEASURED]) and 0 is a
+     * measured zero, so the two are not the same fact: a crop that genuinely moved answers 0 on purpose. The
+     * parser hands -1 back for a row written before the key existed, which is what makes "a reading exists" a
+     * question with an answer.
      */
-    val stableNear: Float = 0f,
+    val stableNear: Float = -1f,
     val frameHeight: Int = 0,
     /**
      * The words on the control this step presses, recorded at teach time, or empty when the tree had
@@ -438,7 +443,9 @@ object FlowLoader {
             pressFx = step.optDouble("pressFx", -1.0).toFloat().coerceIn(-1f, 1f),
             pressFy = step.optDouble("pressFy", -1.0).toFloat().coerceIn(-1f, 1f),
             stable = step.optDouble("stable", 0.0).toFloat(),
-            stableNear = step.optDouble("stableNear", 0.0).toFloat(),
+            // -1, the writer's own sentinel, not 0: a row taught before the near share was kept has no reading,
+            // and 0 there would claim a measured zero - which the fragile rule treats as a picture that moved.
+            stableNear = step.optDouble("stableNear", -1.0).toFloat(),
             // The block a sweep runs again. Read here as well as in the row's own reader, so a path
             // loaded from the flow file and one loaded from a row mean the same thing - including
             // the shape the writer uses, which is an object at "loopStart" holding its count, not a

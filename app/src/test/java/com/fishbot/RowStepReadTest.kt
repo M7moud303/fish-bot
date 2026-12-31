@@ -100,11 +100,48 @@ class RowStepReadTest {
     }
 
     @Test
-    fun aStepWrittenBeforeTheseKeysReadsZeroAndNotAFailure() {
+    fun aStepWrittenBeforeTheseKeysReadsTheSentinelAndNotAFailure() {
         val step = read(JSONObject().put("x", 10.0).put("y", 20.0))
         assertEquals(0f, step.stable, 0f)
-        assertEquals(0f, step.stableNear, 0f)
+        // Not zero: a row with no near reading has none, and zero is a measured zero that the fragile rule
+        // honours as a picture that moved. The recorder's sentinel is the only value that says "no reading".
+        assertEquals(-1f, step.stableNear, 0f)
         assertEquals(0, step.stableGapMs)
         assertEquals(0, step.cropAgeMs)
+    }
+
+    /**
+     * A row taught with nothing to compare against, and the case the sentinel exists for.
+     *
+     * The recorder sets `fragile` when the anchor came back null, so this row carries the flag with no reading
+     * behind it. Read with "measured" as `stableNear >= 0f` and a loader default of 0, that flag was honoured:
+     * the step waited for an agreeing look for ever. The loader hands -1 back, so it presses straight away.
+     */
+    @Test
+    fun aRowWithTheFragileFlagAndNoNearReadingPressesStraightAway() {
+        val step = read(
+            JSONObject().put("x", 10.0).put("y", 20.0)
+                .put("stable", -1.0)
+                .put("fragile", true)
+        )
+        assertEquals(-1f, step.stableNear, 0f)
+        assertEquals(true, step.fragile)
+        org.junit.Assert.assertFalse(
+            com.fishbot.record.MatchThreshold.storedFragile(step.stable, step.stableNear, step.fragile)
+        )
+    }
+
+    /** And the row the other way: a real measured zero, written as 0, is fragile and waits for the second look. */
+    @Test
+    fun aRowWithAMeasuredZeroAndTheFlagWaitsForTheSecondLook() {
+        val step = read(
+            JSONObject().put("x", 10.0).put("y", 20.0)
+                .put("stable", 0.0)
+                .put("stableNear", 0.0)
+                .put("fragile", true)
+        )
+        org.junit.Assert.assertTrue(
+            com.fishbot.record.MatchThreshold.storedFragile(step.stable, step.stableNear, step.fragile)
+        )
     }
 }

@@ -43,11 +43,20 @@ class StepLibraryRoundTripTest {
     }
 
     @Test
-    fun anEntryWrittenBeforeTheFieldReadsZeroAndNotAFailure() {
+    fun anEntryWrittenBeforeTheFieldReadsTheSentinelAndNotAFailure() {
         val json = StepLibrary.stepJson(step(0.72))
         json.remove("stableNear")
         val back = StepLibrary.parse(org.json.JSONObject().put("steps", org.json.JSONArray().put(json)))
         assertEquals(1, back.size)
-        assertEquals(0.0, back[0].stableNear, 0.0001)
+        // -1, the writer's sentinel for "no reading": 0 would claim a measured zero, and a step taught with
+        // nothing to compare against would then wait for an agreeing look for ever.
+        assertEquals(-1.0, back[0].stableNear, 0.0001)
+        // And the runner's verdict on that entry: the flag alone, with no reading behind it, is not fragile.
+        org.junit.Assert.assertFalse(
+            com.fishbot.record.MatchThreshold.storedFragile(
+                back[0].stable.toFloat(), back[0].stableNear.toFloat(), flagged = true
+            )
+        )
     }
+
 }

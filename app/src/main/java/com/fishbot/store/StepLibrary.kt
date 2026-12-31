@@ -47,8 +47,13 @@ data class LibraryStep(
     val fallback: String,
     val threshold: Double,
     val stable: Double,
-    /** The near pair's share, which fragile and the press are judged on; 0 when it was never kept. */
-    val stableNear: Double = 0.0,
+    /**
+     * The near pair's share, which fragile and the press are judged on; -1 when it was never kept.
+     *
+     * -1 is the recorder's sentinel for "no reading" and 0 is a measured zero - a crop that moved answers 0 on
+     * purpose - so an entry written before the key existed must not read as either measured or zero.
+     */
+    val stableNear: Double = -1.0,
     val fragile: Boolean,
     val anchor: String,
     val hash: Long,
@@ -274,7 +279,9 @@ object StepLibrary {
                     fallback = o.optString("fallback", "retry"),
                     threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
                     stable = o.optDouble("stable", 0.0),
-                    stableNear = o.optDouble("stableNear", 0.0),
+                    // -1 for an absent key: the writer's sentinel, so "no reading" survives the read instead of
+                    // arriving as a measured zero that the fragile rule would honour.
+                    stableNear = o.optDouble("stableNear", -1.0),
                     fragile = o.optBoolean("fragile", false),
                     anchor = o.optString("anchor", ""),
                     hash = o.optString("hash", "").toLongOrNull(16) ?: 0L,
@@ -501,8 +508,11 @@ object StepLibrary {
         fallback: String = "retry",
         threshold: Double = MatchThreshold.STEP,
         stable: Double = 0.0,
-        /** The near pair's share; 0.0 keeps whatever the entry already holds, the same rule as the choice. */
-        stableNear: Double = 0.0,
+        /**
+         * The near pair's share; -1.0 keeps whatever the entry already holds, the same rule as the choice, and 0.0
+         * is a measured zero that overwrites it.
+         */
+        stableNear: Double = -1.0,
         fragile: Boolean = false,
         anchor: String = "",
         waitedMs: Int = 0
@@ -550,9 +560,11 @@ object StepLibrary {
                 fallback = fallback,
                 threshold = threshold,
                 stable = stable,
-                // A put that is told nothing keeps what the entry already holds, like the choice above: 0.0
-                // means "not measured here", and it must not erase a number another teach measured.
-                stableNear = if (stableNear > 0.0) stableNear else (existing?.stableNear ?: 0.0),
+                // A put that is told nothing keeps what the entry already holds, like the choice above: -1 means
+                // "not measured here", and it must not erase a number another teach measured. The test is >= 0,
+                // not > 0, because a measured zero is a reading - a crop that moved answers 0 on purpose - and the
+                // old > 0 read it as "told nothing" and kept the number it was meant to replace.
+                stableNear = if (stableNear >= 0.0) stableNear else (existing?.stableNear ?: -1.0),
                 fragile = fragile || (existing?.fragile ?: false),
                 anchor = anchor.ifBlank { existing?.anchor ?: "" },
                 hash = hash,

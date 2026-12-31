@@ -1011,8 +1011,10 @@ object ModeCatalogue {
                     // never saw one. Absent is 0, which is the value that means never measured.
                     stable = o.optDouble("stable", 0.0).toFloat(),
                     // And the near pair beside it, for the same reason the line above exists: a field with no
-                    // line here reads as zero on every mode step.
-                    stableNear = o.optDouble("stableNear", 0.0).toFloat(),
+                    // line here reads as zero on every mode step. Absent reads -1, the writer's sentinel for "no
+                    // reading": 0 is a measured zero, and a mode step written before the key existed is neither
+                    // measured nor zero.
+                    stableNear = o.optDouble("stableNear", -1.0).toFloat(),
                     screen = o.optString("screen")
                 )
             )

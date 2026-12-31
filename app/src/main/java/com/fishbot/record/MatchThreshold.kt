@@ -180,9 +180,9 @@ object MatchThreshold {
      * The same verdict, read off a stored step the way the runner reads it.
      *
      * "Measured" comes from the writer's own sentinel, not from a comparison against zero: the recorder stores -1
-     * for "no anchor" and 0 for a measured zero ([AnchorReading.UNMEASURED]), and a row taught before the near share
-     * was kept reads the loader's default 0.0. So `stableNear >= 0f` says a reading exists - including the measured
-     * zero that is fragile - and -1 says the anchor came back null.
+     * for "no anchor" and 0 for a measured zero ([AnchorReading.UNMEASURED]), and every loader hands -1 back for a
+     * key that is absent, so a row taught before the near share was kept reads as no reading. `stableNear >= 0f`
+     * therefore says a reading exists - including the measured zero that is fragile - and -1 says it does not.
      *
      * The share is the near one when it was measured, the wide one otherwise: the fragile rule was tuned on a pair
      * one frame apart, and the wide number is taken from an older frame.
