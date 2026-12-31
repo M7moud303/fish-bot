@@ -52,10 +52,20 @@ class StepWaitWriteTest {
         val before = EventRows.get(context, rowId)!!.path.first { it.id == ids[0] }
         assertEquals("a taught step starts on his own number", 0L, before.waitMs)
 
-        assertTrue(EventRows.setStepWait(context, rowId, EventRows.KIND_PATH, ids[0], 16_000L))
+        assertTrue(
+            EventRows.setStepWait(context, rowId, EventRows.KIND_PATH, ids[0], 16_000L, tapBase = true)
+        )
 
         val after = EventRows.get(context, rowId)!!.path.first { it.id == ids[0] }
         assertEquals(16_000L, after.waitMs)
+        // And which base that number is on. A number written without it reads as one from before the base moved,
+        // and the rebase pass then adds the recorded pause to it a second time.
+        assertEquals("tap", after.waitBase)
+        assertEquals(
+            "a step this write did not touch carries no base",
+            "",
+            EventRows.get(context, rowId)!!.path.first { it.id == ids[1] }.waitBase
+        )
         assertEquals("the picture is untouched", before.image, after.image)
         assertEquals("and the timeout he taught", before.timeoutMs, after.timeoutMs)
         assertEquals(
@@ -69,8 +79,12 @@ class StepWaitWriteTest {
     fun clearingTheWaitPutsTheStepBackOnWhatHeTaught() {
         val rowId = "underwater-spear"
         val ids = taughtRow(rowId)
-        assertTrue(EventRows.setStepWait(context, rowId, EventRows.KIND_PATH, ids[0], 16_000L))
-        assertTrue(EventRows.setStepWait(context, rowId, EventRows.KIND_PATH, ids[0], 0L))
+        assertTrue(
+            EventRows.setStepWait(context, rowId, EventRows.KIND_PATH, ids[0], 16_000L, tapBase = true)
+        )
+        assertTrue(
+            EventRows.setStepWait(context, rowId, EventRows.KIND_PATH, ids[0], 0L, tapBase = true)
+        )
         assertEquals(0L, EventRows.get(context, rowId)!!.path.first { it.id == ids[0] }.waitMs)
     }
 
@@ -78,6 +92,8 @@ class StepWaitWriteTest {
     fun aStepThatIsNotInTheRowIsNotWritten() {
         val rowId = "underwater-spear"
         taughtRow(rowId)
-        assertFalse(EventRows.setStepWait(context, rowId, EventRows.KIND_PATH, "no-such-step", 16_000L))
+        assertFalse(
+            EventRows.setStepWait(context, rowId, EventRows.KIND_PATH, "no-such-step", 16_000L, tapBase = true)
+        )
     }
 }

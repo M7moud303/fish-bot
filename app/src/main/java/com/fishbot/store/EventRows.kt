@@ -1252,12 +1252,14 @@ object EventRows {
         waitMs: Long,
         accountId: String = AccountStore.active(context),
         /**
-         * True when this write also records that the number is on the base the run measures on now.
+         * Whether the number being written is on the base the run measures on now.
          *
-         * The rebase pass is the only caller that passes it, and the marker is what makes that pass safe to repeat:
-         * a row it wrote is skipped next time, a row it never reached is not.
+         * No default, on purpose: every caller has to say which base its number is on, because the marker is what
+         * makes the rebase pass safe to repeat - a row it wrote is skipped next time, a row it never reached is not,
+         * and a number written without it is read as one from before the base moved and gets the pause added to it a
+         * second time. The two callers today are the rebase pass and the learner, and both write from the tap base.
          */
-        tapBase: Boolean = false
+        tapBase: Boolean
     ): Boolean {
         val file = rowFile(context, rowId, accountId)
         if (!file.isFile) return false
