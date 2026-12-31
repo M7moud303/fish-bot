@@ -5399,6 +5399,15 @@ class HomeActivity : Activity(), PageHost {
         com.fishbot.store.BotConfigLoader.setRunMode(this, "")
         build()
         if (CaptureService.running) {
+            // A paused capture gives the redirected run no frame at all, so the sentence has to be said here rather
+            // than by a dead man five seconds after «رايح X». This door never asked startGates, and a redirect is not a
+            // start - but it is the same promise, so it is the same line: the one startGates asks, and the one the
+            // page's own switch is named with.
+            com.fishbot.ui.Gates.pausedStartLine(CaptureService.paused)?.let { paused ->
+                com.fishbot.store.BotConfigLoader.setRunEvent(this, "")
+                Say.refuse(this, paused)
+                return
+            }
             // A session that is already running is redirected, not restarted: that is a control of the
             // run he started, not a second start. A hand-started run never arms the automatic path, so
             // with the switch off this says so instead of quietly turning it on to make the row work.
