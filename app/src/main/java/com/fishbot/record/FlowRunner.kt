@@ -2146,7 +2146,8 @@ class FlowRunner(
             EventStore.noteFailure(
                 context, event.id, reason, stepIndex + 1, event.steps.size,
                 lastRun = lastRun(event, reason),
-                counts = blamesTheEvent
+                counts = blamesTheEvent,
+                countsForPress = countsPress(event)
             )
             // Same line as failEvent writes, on the path every single-event run takes. Written here
             // rather than in both places at once: failEvent reaches abort for those runs, so this is
@@ -2230,7 +2231,8 @@ class FlowRunner(
         EventStore.noteFailure(
             context, event.id, why.line(), stepIndex + 1, event.steps.size,
             lastRun = lastRun(event, why.line()),
-            counts = why.blamesTheEvent
+            counts = why.blamesTheEvent,
+            countsForPress = countsPress(event)
         )
         // The ledger's own count of the failure, beside the note that keeps it on the row. Until this
         // line existed a failed event was invisible to the day's event count: it writes no event=done,
@@ -3021,7 +3023,8 @@ class FlowRunner(
             EventStore.noteFailure(
                 context, event.id, "",
                 stepIndex, event.steps.size,
-                lastRun = lastRun(event, "", finished = true), counts = false
+                lastRun = lastRun(event, "", finished = true), counts = false,
+                countsForPress = countsPress(event)
             )
             log("خلص ${event.name} من غير أي دوسة — مش هتحسب نجاح")
             status = "خلص من غير أي دوسة"
@@ -3040,7 +3043,8 @@ class FlowRunner(
             EventStore.noteFailure(
                 context, event.id, "المرحلة مش متأكدة إنها قفلت",
                 stepIndex, event.steps.size,
-                lastRun = lastRun(event, "", unconfirmed = true), counts = false
+                lastRun = lastRun(event, "", unconfirmed = true), counts = false,
+                countsForPress = countsPress(event)
             )
             log("خلص ${event.name} — المرحلة مش متأكدة إنها قفلت، مش هتحسب نجاح")
             status = "خلص — المرحلة مش متأكدة إنها قفلت"
@@ -3072,7 +3076,8 @@ class FlowRunner(
             EventStore.noteFailure(
                 context, event.id, "",
                 stepIndex, event.steps.size,
-                lastRun = lastRun(event, "", finished = true), counts = false
+                lastRun = lastRun(event, "", finished = true), counts = false,
+                countsForPress = countsPress(event)
             )
             log("خلص ${event.name} — بس عدّى $skippedSteps خطوة")
             // Through the counting rule, not by hand: this line is not a log. It goes to the live
@@ -3085,7 +3090,10 @@ class FlowRunner(
             noteEventPlayed("تمام")
             // A run that worked is a run too: without this the row keeps the numbers of the last bad
             // evening under a green card, and "how long does this take now" has no answer.
-            EventStore.noteSuccess(context, event.id, lastRun(event, "", finished = true))
+            EventStore.noteSuccess(
+                context, event.id, lastRun(event, "", finished = true),
+                countsForPress = countsPress(event)
+            )
             // One more event played today, for the account that is active now. Counted here, where
             // the event actually got through, and not on the frames that keep a run going: a farm
             // that repeats the same event five times played five, and a monitor run that touched

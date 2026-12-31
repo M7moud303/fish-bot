@@ -310,8 +310,18 @@ object EventStore {
      * The path half keeps `lastRun`, which is the row's own record: the row is the doorway, and every reader of a
      * row's last run wants that one. The play half keeps its own under `lastRunPlay` rather than losing it - one
      * press is two events and each of them did run.
+     *
+     * [countsForPress] is [countsRun]'s answer, and the caller passes the one it counted by - FlowRunner sends
+     * countsPress(event), the same call the counter uses. Without it the two answered the same question differently:
+     * a hand-started row is queued as listOfNotNull(forcedPathEvent, forcedPlayEvent), and forcedPathEvent is null
+     * when no path step has a picture - so a row with play steps only is sent as one event, `rowplay:`. The counter
+     * counted it, because it is the press, and the record went to `lastRunPlay`, which nothing reads: the row counted
+     * a run and lost the record of it, the card showed no last run and the verdict said it never ran. A play half
+     * with a doorway beside it keeps its own key; a play half that IS the press keeps `lastRun`, because it is the
+     * row's only run.
      */
-    fun lastRunKey(eventId: String): String = if (isPlayHalf(eventId)) "lastRunPlay" else "lastRun"
+    fun lastRunKey(eventId: String, countsForPress: Boolean = countsRun(eventId)): String =
+        if (countsForPress) "lastRun" else "lastRunPlay"
 
     /**
      * The keys one event's stop pointer is written under.
@@ -321,9 +331,9 @@ object EventStore {
      * card reads the doorway's pointer against the path's step count. The play half keeps its own two keys rather
      * than losing them: it did stop, and where is a fact about that half.
      */
-    fun lastStopKeys(eventId: String): Pair<String, String> =
-        if (isPlayHalf(eventId)) "lastStopStepPlay" to "lastStopOfStepsPlay"
-        else "lastStopStep" to "lastStopOfSteps"
+    fun lastStopKeys(eventId: String, countsForPress: Boolean = countsRun(eventId)): Pair<String, String> =
+        if (countsForPress) "lastStopStep" to "lastStopOfSteps"
+        else "lastStopStepPlay" to "lastStopOfStepsPlay"
 
     /**
      * Whether this event's finish counts as one run of the row.
@@ -334,11 +344,18 @@ object EventStore {
     fun countsRun(eventId: String): Boolean = !isPlayHalf(eventId)
 
     /** A run that worked: the event earns trust and keeps the score of how often it does. */
-    fun noteSuccess(context: Context, eventId: String, lastRun: LastRun? = null) {
+    fun noteSuccess(
+        context: Context,
+        eventId: String,
+        lastRun: LastRun? = null,
+        /** Whether this event's finish is the press's finish: [countsRun]'s answer, sent by the caller. */
+        countsForPress: Boolean = countsRun(eventId)
+    ) {
         update(context, eventId) { json ->
             val stats = json.optJSONObject("stats") ?: JSONObject()
-            // One press is one run: the play half does not count, or a hand-started row added two to every number.
-            if (countsRun(eventId)) {
+            // One press is one run: a play half with a doorway beside it does not count, or a hand-started row added
+            // two to every number. The flag is the caller's, so the count and the key cannot disagree.
+            if (countsForPress) {
                 stats.put("runs", stats.optInt("runs") + 1)
                 stats.put("ok", stats.optInt("ok") + 1)
                 // A run that worked breaks the streak, so one bad evening does not bench a good event.
@@ -357,7 +374,7 @@ object EventStore {
             json.remove("reviewedAt")
             // A run that finished leaves what it did, and the reason it once stopped goes with it.
             if (lastRun != null) {
-                json.put(lastRunKey(eventId), dated(context, lastRun).toJson())
+                json.put(lastRunKey(eventId, countsForPress), dated(context, lastRun).toJson())
                 // When it ran, on the stats object, which is where the report reads it from. Nothing wrote
                 // this key, so every row printed "last none", the day's run and finished counts were always
                 // zero, and a row interrupted once showed the marker for ever.
@@ -387,14 +404,16 @@ object EventStore {
          * row would be blaming it for something it did not do. The pointer to the step is written either way, because
          * where the run stopped is what he needs in order to repair it.
          */
-        counts: Boolean = true
+        counts: Boolean = true,
+        /** Whether this event's finish is the press's finish: [countsRun]'s answer, sent by the caller. */
+        countsForPress: Boolean = countsRun(eventId)
     ) {
         update(context, eventId) { json ->
             if (counts) {
                 val stats = json.optJSONObject("stats") ?: JSONObject()
                 // The play half's stop is still the row failing - the state, the reason and the date below are
-                // written for it - but it is not a second run of the row.
-                if (countsRun(eventId)) {
+                // written for it - but it is not a second run of the row when a doorway sits beside it.
+                if (countsForPress) {
                     stats.put("runs", stats.optInt("runs") + 1)
                     stats.put("failed", stats.optInt("failed") + 1)
                     stats.put("streak", stats.optInt("streak") + 1)
@@ -419,13 +438,13 @@ object EventStore {
             // stopped at is what he needs in order to repair it, and that is true of a stop the app
             // caused. It is a different fact from the reason's step, so it is a different key - and the
             // play half writes its own, or its stop moved the pointer the card reads away from the doorway's.
-            val (stepKey, ofKey) = lastStopKeys(eventId)
+            val (stepKey, ofKey) = lastStopKeys(eventId, countsForPress)
             if (step > 0) json.put(stepKey, step)
             if (steps > 0) json.put(ofKey, steps)
             // Written through the same lock as the stats, so it can never race a teach landing on
             // the row and put an old list of steps back over it.
             if (lastRun != null) {
-                json.put(lastRunKey(eventId), dated(context, lastRun).toJson())
+                json.put(lastRunKey(eventId, countsForPress), dated(context, lastRun).toJson())
                 // The same key noteSuccess writes, for the same reason: the report reads the row's last run
                 // from stats.lastRunAt, and nothing wrote it.
                 val statsNow = json.optJSONObject("stats") ?: JSONObject()

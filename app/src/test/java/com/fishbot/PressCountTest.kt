@@ -32,6 +32,15 @@ class PressCountTest {
     }
 
     @Test
+    fun aPlayHalfThatIsTheWholePressKeepsTheRowsRecord() {
+        // A row whose path has no pictures is sent as one event, rowplay:. It counts, so it must also keep the
+        // record the row's readers look at - otherwise the row counted a run and lost it.
+        assertEquals("lastRun", EventStore.lastRunKey("rowplay:e1", countsForPress = true))
+        assertEquals("lastRunPlay", EventStore.lastRunKey("rowplay:e1", countsForPress = false))
+        assertEquals("lastRun", EventStore.lastRunKey("rowpath:e1", countsForPress = true))
+    }
+
+    @Test
     fun theDoorwayKeepsTheRowsStopPointer() {
         // The card reads «وقف عند الخطوة N من M» from these two, against the path's own step count - so the play
         // half's stop must not move them.
