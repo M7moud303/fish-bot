@@ -102,8 +102,9 @@ object AdaptiveThreshold {
      * nothing more.
      */
     /**
-     * Kept for its tests, not wired: see [foldNearEvidence] for why. Its callers in production are none, and that is
-     * the honest state - the band table in `AdaptiveThresholdTest` is the reason it is still here.
+     * Called on the miss path of `EventRows.recordStepAttempt` (EventRows:1306), beside [foldNearEvidence]: see that
+     * function for why the two exist. The band table in `AdaptiveThresholdTest` (0.70-0.73) is what decides the
+     * NEAR_FLOOR question, and when that is settled the two paths should be reconciled rather than either deleted.
      */
     fun foldMiss(
         record: StepRecord?,
@@ -129,13 +130,12 @@ object AdaptiveThreshold {
      * The near placement of a miss whose attempt is already counted.
      *
      * [foldMiss] counts the attempt as well as the evidence, which is the shape for a caller that has one fact
-     * to report: this visit failed, and here is what the frame held. **No production caller does that today** -
-     * the store's only fold is [fold] (EventRows:1304), and the runner counts its own attempt and then calls this
-     * function for the probe's evidence. [foldMiss] is kept, not wired, because its tests carry the 0.70-0.73 band
-     * table that decides the NEAR_FLOOR question, and that is held until his log shows where his near scores land.
-     * When it is settled, either wire it or move those cases onto [fold] and delete it. The runner does not take
-     * the one-fact shape: at a timeout it counts the attempt itself, then probes the frame for the best placement.
-     * Folding the
+     * to report: this visit failed, and here is what the frame held. That caller is `EventRows.recordStepAttempt`,
+     * which folds a hit with [fold] and a miss with [foldMiss] (EventRows:1303-1307). The runner does not take that
+     * shape: at a timeout it counts the attempt itself, then probes the frame for the best placement, which is why
+     * this function exists beside [foldMiss]. Both stay: the 0.70-0.73 band table in `AdaptiveThresholdTest` is what
+     * decides the NEAR_FLOOR question, held until his log shows where his near scores land, and when that is settled
+     * the two paths should be reconciled rather than one of them deleted. Folding the
      * probe through [foldMiss] counted that timeout twice, and only when the probe found something - so
      * a step's attempt count depended on what happened to be on the screen rather than on how often it
      * ran, and a step whose control was drawn a little differently reached the rules that read attempts
