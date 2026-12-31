@@ -29,7 +29,7 @@ class RepeatRuleTest {
         // today. No number is involved, which is the point - the wiki numbers were wrong.
         val next = RepeatRule.next(
             runsDone = 3, rule = rule, stillOffered = false, usedUpSeen = true,
-            purchaseSeen = false, elapsedMs = 60_000L, timedOut = false
+            purchaseSeen = false, elapsedMs = 60_000L
         )
         assertEquals(Repeat.Stop(StopWhy.ATTEMPTS_GONE), next)
         assertFalse("a farm that ran out of attempts did not fail", StopWhy.ATTEMPTS_GONE.blamesTheEvent)
@@ -41,7 +41,7 @@ class RepeatRuleTest {
         assertEquals(
             Repeat.Stop(StopWhy.ATTEMPTS_GONE),
             RepeatRule.next(0, rule, stillOffered = true, usedUpSeen = true, purchaseSeen = false,
-                elapsedMs = 0L, timedOut = false)
+                elapsedMs = 0L)
         )
     }
 
@@ -52,18 +52,20 @@ class RepeatRuleTest {
         // fact about his attempts. It is its own answer, and it names the screen rather than his game.
         val onARewardScreen = RepeatRule.next(
             1, rule, stillOffered = false, usedUpSeen = false, purchaseSeen = false,
-            elapsedMs = 60_000L, timedOut = false
+            elapsedMs = 60_000L
         )
         assertEquals(Repeat.Stop(StopWhy.END_UNKNOWN), onARewardScreen)
         assertFalse("and it does not tell him his attempts are gone", onARewardScreen == Repeat.Stop(StopWhy.ATTEMPTS_GONE))
     }
 
     @Test
-    fun aSettleThatRanOutWithNoEntryPictureIsTheSameAnswer() {
+    fun noEntryPictureEndsAsEndUnknown() {
+        // The settle running out and the screen simply not carrying the entry picture used to be two inputs for one
+        // answer. They are one answer and it is the rule's last line: a loop that cannot read the screen stops.
         assertEquals(
             Repeat.Stop(StopWhy.END_UNKNOWN),
             RepeatRule.next(0, rule, stillOffered = false, usedUpSeen = false, purchaseSeen = false,
-                elapsedMs = 0L, timedOut = true)
+                elapsedMs = 0L)
         )
         assertFalse("which still does not bench the row", StopWhy.END_UNKNOWN.blamesTheEvent)
         assertTrue(
@@ -77,13 +79,11 @@ class RepeatRuleTest {
         // Only an entry picture that is really there buys another run. Every other combination stops,
         // so a screen the loop cannot read costs one stop and not a night of pressing.
         for (usedUp in listOf(false, true)) {
-            for (timedOut in listOf(false, true)) {
-                val next = RepeatRule.next(
-                    1, rule, stillOffered = false, usedUpSeen = usedUp, purchaseSeen = false,
-                    elapsedMs = 60_000L, timedOut = timedOut
-                )
-                assertFalse("no entry picture, no another-run (usedUp=$usedUp timedOut=$timedOut)", next is Repeat.Again)
-            }
+            val next = RepeatRule.next(
+                1, rule, stillOffered = false, usedUpSeen = usedUp, purchaseSeen = false,
+                elapsedMs = 60_000L
+            )
+            assertFalse("no entry picture, no another-run (usedUp=$usedUp)", next is Repeat.Again)
         }
     }
 
@@ -104,7 +104,7 @@ class RepeatRuleTest {
         val broke = RunsRule(ceiling = 1, budgetMs = 0L, settleMs = 0L)
         val next = RepeatRule.next(
             runsDone = 99, rule = broke, stillOffered = false, usedUpSeen = true,
-            purchaseSeen = true, elapsedMs = 10_000_000L, timedOut = true
+            purchaseSeen = true, elapsedMs = 10_000_000L
         )
         assertEquals(Repeat.Stop(StopWhy.PURCHASE_OFFER), next)
     }
@@ -116,7 +116,7 @@ class RepeatRuleTest {
         // ceiling first for that reason, and this test kept the old order and the old name.
         val next = RepeatRule.next(
             runsDone = 40, rule = rule, stillOffered = true, usedUpSeen = false,
-            purchaseSeen = false, elapsedMs = rule.budgetMs, timedOut = false
+            purchaseSeen = false, elapsedMs = rule.budgetMs
         )
         assertEquals(
             "the ceiling is the fact the next press meets, so it is the one said",
@@ -129,7 +129,7 @@ class RepeatRuleTest {
         // The other half: time alone still stops it, and the line is the budget's.
         val next = RepeatRule.next(
             runsDone = 3, rule = rule, stillOffered = true, usedUpSeen = false,
-            purchaseSeen = false, elapsedMs = rule.budgetMs, timedOut = false
+            purchaseSeen = false, elapsedMs = rule.budgetMs
         )
         assertEquals(Repeat.Stop(StopWhy.FARM_BUDGET), next)
     }
@@ -140,7 +140,7 @@ class RepeatRuleTest {
         // ceiling and got it. The line never calls it the game's cap - it is his own number.
         val next = RepeatRule.next(
             runsDone = RunsRule.DEFAULT_CEILING, rule = rule, stillOffered = true,
-            usedUpSeen = false, purchaseSeen = false, elapsedMs = 60_000L, timedOut = false
+            usedUpSeen = false, purchaseSeen = false, elapsedMs = 60_000L
         )
         assertEquals(Repeat.Stop(StopWhy.SAFETY_CEILING), next)
         assertTrue("the ceiling line must offer to raise it", StopWhy.SAFETY_CEILING.next.contains("السقف"))
@@ -150,13 +150,13 @@ class RepeatRuleTest {
     fun aRunWithAttemptsStillOfferedIsAnotherRun() {
         val next = RepeatRule.next(
             runsDone = 0, rule = rule, stillOffered = true, usedUpSeen = false,
-            purchaseSeen = false, elapsedMs = 0L, timedOut = false
+            purchaseSeen = false, elapsedMs = 0L
         )
         assertEquals("the first run is run one, not run zero", Repeat.Again(1), next)
         assertEquals(
             Repeat.Again(21),
             RepeatRule.next(20, rule, stillOffered = true, usedUpSeen = false, purchaseSeen = false,
-                elapsedMs = 1_000L, timedOut = false)
+                elapsedMs = 1_000L)
         )
     }
 
@@ -170,7 +170,7 @@ class RepeatRuleTest {
         assertEquals(
             Repeat.Stop(StopWhy.SAFETY_CEILING),
             RepeatRule.next(1, RunsRule(ceiling = 0, budgetMs = 60_000L, settleMs = 0L),
-                stillOffered = true, usedUpSeen = false, purchaseSeen = false, elapsedMs = 0L, timedOut = false)
+                stillOffered = true, usedUpSeen = false, purchaseSeen = false, elapsedMs = 0L)
         )
     }
 
@@ -181,7 +181,7 @@ class RepeatRuleTest {
         assertEquals(
             Repeat.Stop(StopWhy.FARM_BUDGET),
             RepeatRule.next(0, RunsRule(budgetMs = 0L, settleMs = 0L),
-                stillOffered = true, usedUpSeen = false, purchaseSeen = false, elapsedMs = 0L, timedOut = false)
+                stillOffered = true, usedUpSeen = false, purchaseSeen = false, elapsedMs = 0L)
         )
     }
 

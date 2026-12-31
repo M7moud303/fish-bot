@@ -3170,8 +3170,7 @@ class CaptureService : Service() {
             usedUpSeen = usedUpSeen,
             purchaseSeen = purchaseSeen,
             // The hour's own clock: startedAt is wall clock now, so the difference has to be too.
-            elapsedMs = System.currentTimeMillis() - loop.startedAt,
-            timedOut = deadlinePassed
+            elapsedMs = System.currentTimeMillis() - loop.startedAt
         )
         when (verdict) {
             is Repeat.Again -> {

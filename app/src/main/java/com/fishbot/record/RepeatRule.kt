@@ -87,12 +87,7 @@ object RepeatRule {
         stillOffered: Boolean,
         usedUpSeen: Boolean,
         purchaseSeen: Boolean,
-        elapsedMs: Long,
-        /**
-         * The settle has run out of time: the loop has waited as long as it said it would for the game
-         * to come back to its entry screen.
-         */
-        timedOut: Boolean
+        elapsedMs: Long
     ): Repeat {
         if (purchaseSeen) return Repeat.Stop(StopWhy.PURCHASE_OFFER)
         // The ceiling before the budget, because both can close on the same round and only one of the
@@ -101,7 +96,6 @@ object RepeatRule {
         if (runsDone >= rule.ceilingUsed()) return Repeat.Stop(StopWhy.SAFETY_CEILING)
         if (elapsedMs >= rule.budgetMs) return Repeat.Stop(StopWhy.FARM_BUDGET)
         if (usedUpSeen) return Repeat.Stop(StopWhy.ATTEMPTS_GONE)
-        if (timedOut && !stillOffered) return Repeat.Stop(StopWhy.END_UNKNOWN)
         if (stillOffered) return Repeat.Again(runsDone + 1)
         // Nothing above held: the screen said something and the entry picture is not on it. That is the
         // same answer as a timed-out settle - the game is not where the loop can start from - and it is
