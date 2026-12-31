@@ -31,6 +31,16 @@ object AutoRecord {
     @Volatile
     private var startedCapture = false
 
+    /**
+     * Whether a start arms the recorder or only brings the capture up.
+     *
+     * On the instance, not a parameter carried down the chain: the consent path leaves [start] and comes back
+     * through onConsentGranted -> waitForCapture -> [startNow], so a parameter alone would be lost across the
+     * system dialog. No caller passes false today - the automatic path that would have needed it starts nothing
+     * at all now (see onForegroundPackage) - and the shape stays for a capture-only session if one is ever wanted.
+     */
+    private var armSession = true
+
     /** What a session is being recorded for: a mode, or a row of the events window. */
     /**
      * What a session is being recorded for: a mode, a row of the events window, or one step of a
@@ -390,6 +400,13 @@ object AutoRecord {
                 // before it is scaled down, for a session with no target that the farm never asked
                 // for. A session he started from a page carries a target and is still allowed: that is
                 // his own decision, and the two are already told apart here.
+                // Nothing aimed, nothing to start. This path used to begin a full session with no target: the
+                // projection, the system's consent question, a «بسجّل» toast, and a recorder whose every session
+                // could only end in «no event was chosen — nothing saved (N steps)». Automatic recording is on by
+                // default, so all of that happened every time he opened the game. A session with no target can
+                // never save anything, so none of it has a purpose here: no capture, no consent, no toast, no
+                // recorder. A teach he started from a page carries a target and is not touched by this.
+                if (recordTarget == null) return
                 val refusal = autoStartRefusal(TapGate.runActive, recordTarget != null)
                 if (refusal != null) {
                     // Recorded, because this is the one refusal he cannot see: no card, no button,
@@ -605,7 +622,8 @@ object AutoRecord {
         recordTarget = null
     }
 
-    fun start(context: Context) {
+    fun start(context: Context, arm: Boolean = true) {
+        armSession = arm
         // The session's counters start when he asks for the session, not when the recorder arms. The
         // recorder arms after the consent chain and after the presses that take him into the game, so a
         // reset at arm threw away the touches this count was added to see - the ones that arrive while a
@@ -767,6 +785,12 @@ object AutoRecord {
             // played into its path. The consent chain keeps its aim - that request really is going.
             recordTarget = null
             TeachDiag.report(context, TeachDiag.Cause.SERVICE_OFF)
+            return
+        }
+        if (!armSession) {
+            // The capture is up and nothing arms: no recorder, no status line, no toast, nothing that says a
+            // session is recording when none is. startedCapture is what releases the projection when he leaves
+            // the game.
             return
         }
         EventRecorder.start()
