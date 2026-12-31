@@ -38,6 +38,10 @@ object StepCarry {
         "repeatChosen",
         // The wait it earned from its own hits.
         "waitMs",
+        // And the base that number is on. The marker is meaningless on its own and the number is ambiguous without
+        // it: carried without the marker, a rebased wait arrived on the new step looking like one learned before the
+        // base moved, and the next pass added the pause to it a second time.
+        "waitBase",
         // What the press declares it changes, and whether that declaration is the app's own.
         "effect",
         "effectDefault"

@@ -2,6 +2,7 @@ package com.fishbot.store
 
 import android.content.Context
 import com.fishbot.learn.WaitBudget
+import com.fishbot.record.ModeCatalogue
 
 /**
  * One pass that moves the waits already learned on his phone onto the base the run measures on now.
@@ -81,6 +82,11 @@ object WaitRebase {
                             }
                         }
                     }
+                }
+                // And the modes: their steps live in their own file, so the row walk above never saw them, and a
+                // mode is the path the farm plays everything by.
+                moved += ModeCatalogue.rebaseWaits(app, accountId) { waitMs, waitedMs, taughtMs ->
+                    rebased(waitMs, waitedMs, taughtMs)
                 }
                 if (moved > 0) {
                     com.fishbot.safety.SafetyLog.write(app, "waits: rebased $moved steps onto the tap base")

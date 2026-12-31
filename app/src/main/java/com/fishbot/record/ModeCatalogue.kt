@@ -783,6 +783,51 @@ object ModeCatalogue {
     }
 
     /**
+     * Moves every learned wait in this account's modes onto the base the run measures on now.
+     *
+     * The rows have their own pass ([com.fishbot.store.WaitRebase]); a mode's steps live in their own file, so
+     * nothing in that pass reached them - and a mode is the path the farm plays everything by. A mode taught with a
+     * 21s wait and a 6s pause was getting 15 seconds of search, and the steps that needed the most time are the ones
+     * that stopped early.
+     *
+     * [rebase] is handed in rather than written again here: the arithmetic belongs to one place, and this is a walk
+     * over a file. Entries already marked are skipped, so the pass can be repeated, resumed and run per account. The
+     * file is written once per mode it touches, from the document it read, so nothing else in it is rebuilt.
+     *
+     * Returns how many steps it moved.
+     */
+    fun rebaseWaits(
+        context: Context,
+        accountId: String = AccountStore.active(context),
+        rebase: (waitMs: Long, waitedMs: Int, taughtMs: Long) -> Long
+    ): Int {
+        var moved = 0
+        for (mode in load(context, accountId)) {
+            val doc = read(context, mode.mode.id, accountId) ?: continue
+            var touched = false
+            for (kind in listOf(KIND_PATH, KIND_PLAY)) {
+                val array = doc.optJSONArray(kind) ?: continue
+                for (i in 0 until array.length()) {
+                    val o = array.optJSONObject(i) ?: continue
+                    val waitMs = o.optLong("waitMs", 0L)
+                    val waitedMs = o.optInt("waitedMs", 0)
+                    if (!com.fishbot.store.WaitRebase.needsRebase(
+                            o.optString("waitBase", ""), waitMs, waitedMs
+                        )
+                    ) continue
+                    val next = rebase(waitMs, waitedMs, o.optLong("timeoutMs", 0L))
+                    if (next > 0L) o.put("waitMs", next) else o.remove("waitMs")
+                    o.put("waitBase", com.fishbot.store.WaitRebase.MARK)
+                    touched = true
+                    if (next != waitMs) moved++
+                }
+            }
+            if (touched) write(context, mode.mode.id, accountId, doc)
+        }
+        return moved
+    }
+
+    /**
      * Keeps the picture of the screen the mode ended on, the one he confirmed as «دي شاشة الخلاص؟»,
      * and returns where it was kept, or null when nothing could be read or written.
      *
@@ -911,6 +956,10 @@ object ModeCatalogue {
             .put("pressFx", step.pressFx.toDouble())
             .put("pressFy", step.pressFy.toDouble())
             .put("waitMs", step.waitMs)
+            // Which base that wait is on. A mode is saved by rebuilding this array from its steps, so a key this
+            // writer does not name is gone on the next flip of a switch - and the marker is the only record that the
+            // rebase pass has already moved the number, so losing it means the pause gets added a second time.
+            .put("waitBase", step.waitBase)
             .put("timeoutOverrideMs", step.timeoutOverrideMs)
             .put("label", step.label)
             .put("effect", step.effect.word)
@@ -996,6 +1045,9 @@ object ModeCatalogue {
                     pressFx = o.optDouble("pressFx", -1.0).toFloat(),
                     pressFy = o.optDouble("pressFy", -1.0).toFloat(),
                     waitMs = o.optLong("waitMs", 0L).takeIf { it > 0L } ?: 0L,
+                    // And the base it is on, so a save keeps the marker the rebase pass wrote and a second pass
+                    // knows this step is already moved.
+                    waitBase = o.optString("waitBase", ""),
                     label = o.optString("label"),
                     // A mask path that is not there reads as no mask, the way the row reader treats it:
                     // a matcher handed a path it cannot open cannot say so, and the step then looks
