@@ -44,6 +44,18 @@ class TimeoutBlameTest {
     }
 
     @Test
+    fun theSelectionCheckDecidesOnThreeLooksNotOnTheRate() {
+        // The row-selection check waits for MIN_LOOKS frames before it judges, so on his phone (a frame a second)
+        // the count it hands over is three. Three looks at a second is a decision: the row did not open, and the
+        // sentence that says so is the one he can act on.
+        assertFalse(TimeoutBlame.phoneAtFault(TimeoutBlame.MIN_LOOKS, 1_000L))
+        // One look at the same rate is still the phone: there was no second look to compare against.
+        assertTrue(TimeoutBlame.phoneAtFault(1, 1_000L))
+        // And no frames at all is not the phone either - zero is not a measurement.
+        assertFalse(TimeoutBlame.phoneAtFault(0, 0L))
+    }
+
+    @Test
     fun theCeilingIsTheOneThePressBudgetUses() {
         // The same ceiling caps the press budget, so the two cannot drift apart: a phone that is too slow
         // to be blamed for a step is also too slow to be given the full frame budget to press.

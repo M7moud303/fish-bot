@@ -3579,11 +3579,12 @@ class FlowRunner(
             // The ceiling is in time and the phone's answer is in frames, so it cannot be a fixed number: 600ms
             // fired before his phone's first frame arrived at all - a second after the press - and the check was
             // dropped in silence every time, so the run walked on to the next step's picture on a screen that never
-            // changed and charged that step for what happened before it. Twice the settle, or two of this phone's
-            // own frame gaps, whichever is later.
+            // changed and charged that step for what happened before it. Twice the settle, or three of this phone's
+            // own frame gaps, whichever is later - three, because the wait below asks for three looks and a ceiling
+            // of two frames would cut the check off one frame before it could ever judge.
             val judgeCeiling = maxOf(
                 MatchThreshold.EFFECT_SETTLE_MS * 2,
-                2L * medianGapMs().coerceAtLeast(0L)
+                TimeoutBlame.MIN_LOOKS.toLong() * medianGapMs().coerceAtLeast(0L)
             )
             if (nowMs - selectionArmedAt > judgeCeiling) {
                 log("مش هحكم على اختيار الصف — الفريم بعد ${nowMs - selectionArmedAt}ms (السقف $judgeCeiling)")
@@ -3592,6 +3593,12 @@ class FlowRunner(
                 selectionFrames = 0
                 return
             }
+            // Fewer looks than a decision needs is a wait, not a verdict. One frame is always fewer than
+            // TimeoutBlame.MIN_LOOKS, so judging on the first one made SLOW_DEVICE the permanent answer here and
+            // WRONG_SELECTION - the sentence that names the row and tells him to pick it himself - unreachable. On
+            // his phone the three looks are about three seconds, and the ceiling above is three of his frames, so
+            // the wait and the guard agree instead of the guard cutting the check short.
+            if (selectionFrames < TimeoutBlame.MIN_LOOKS) return
             // Read straight after the look that produced it: the matcher's refusal is one fact about
             // the last search, so asking it later would answer about some other look on this frame.
             var refusedToTell = false
