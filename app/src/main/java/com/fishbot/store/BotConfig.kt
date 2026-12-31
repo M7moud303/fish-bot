@@ -312,6 +312,43 @@ object BotConfigLoader {
         }
     }
 
+    /** Why a number was refused: the two reasons the dialog has to say differently. */
+    enum class NumberRefusal { OUT_OF_RANGE, NOT_WHOLE }
+
+    /**
+     * What each number is accepted between, in one place.
+     *
+     * The write refuses outside it and the dialog says it, so the sentence he reads and the rule that
+     * refused him cannot be two different numbers. A key with no range is a key this store does not
+     * take at all.
+     */
+    fun rangeOf(key: String): ClosedFloatingPointRange<Double>? = when (key) {
+        "maxDepth" -> 1.0..10000.0
+        "ignoreFirstMeters" -> 0.0..10000.0
+        "seats" -> 1.0..100.0
+        "tapDurationMs" -> 1.0..5000.0
+        "swipeDurationMs" -> 1.0..10000.0
+        "matchThreshold" -> 0.01..1.0
+        else -> null
+    }
+
+    /**
+     * Why this number would not be written, or null when it would.
+     *
+     * Two reasons, and the dialog used to be told neither: a value outside the range and a value with
+     * a fraction in it were the same «القيمة دي مش مقبولة», so he retyped the same shape of number and
+     * was refused the same way. The range is the store's, and the whole-number rule is its too - a
+     * duration is milliseconds, and the milliseconds field takes no half of one.
+     */
+    fun numericRefusal(key: String, value: Double): NumberRefusal? {
+        val range = rangeOf(key) ?: return NumberRefusal.OUT_OF_RANGE
+        if (value !in range) return NumberRefusal.OUT_OF_RANGE
+        if (key != "matchThreshold" && value != value.toLong().toDouble()) {
+            return NumberRefusal.NOT_WHOLE
+        }
+        return null
+    }
+
     /** Save an editable decision parameter, keeping the original value as an explicit default. */
     fun setNumericSetting(
         context: Context,
@@ -319,14 +356,11 @@ object BotConfigLoader {
         value: Double,
         byUser: Boolean = true
     ): Boolean {
+        if (numericRefusal(key, value) != null) return false
         val stored: Any = when (key) {
-            "maxDepth" -> value.toInt().takeIf { value == it.toDouble() && it in 1..10000 } ?: return false
-            "ignoreFirstMeters" ->
-                value.toInt().takeIf { value == it.toDouble() && it in 0..10000 } ?: return false
-            "seats" -> value.toInt().takeIf { value == it.toDouble() && it in 1..100 } ?: return false
-            "tapDurationMs" -> value.toLong().takeIf { value == it.toDouble() && it in 1L..5000L } ?: return false
-            "swipeDurationMs" -> value.toLong().takeIf { value == it.toDouble() && it in 1L..10000L } ?: return false
-            "matchThreshold" -> value.takeIf { it in 0.01..1.0 } ?: return false
+            "maxDepth", "ignoreFirstMeters", "seats" -> value.toInt()
+            "tapDurationMs", "swipeDurationMs" -> value.toLong()
+            "matchThreshold" -> value
             else -> return false
         }
         return writeConfigValue(context, key, stored, byUser)

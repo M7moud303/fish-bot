@@ -3909,8 +3909,21 @@ class HomeActivity : Activity(), PageHost {
                 // him rather than like the value being wrong.
                 val saved = com.fishbot.store.BotConfigLoader.setNumericSetting(this, key, typed)
                 if (!saved) {
+                    // The reason, not only the verdict: a number outside the range and a number with a
+                    // fraction in it were the same sentence, so he retyped the same shape and was refused
+                    // the same way. The range is the store's own, read here rather than written again.
+                    val range = com.fishbot.store.BotConfigLoader.rangeOf(key)
+                    val why = when (com.fishbot.store.BotConfigLoader.numericRefusal(key, typed)) {
+                        com.fishbot.store.BotConfigLoader.NumberRefusal.NOT_WHOLE ->
+                            "مش مقبولة — رقم صحيح من غير كسور"
+                        com.fishbot.store.BotConfigLoader.NumberRefusal.OUT_OF_RANGE ->
+                            if (range == null) "مش مقبولة"
+                            else "مش مقبولة — المسموح من ${trimNumber(range.start)} لـ " +
+                                "${trimNumber(range.endInclusive)} $unit"
+                        null -> "مش مقبولة"
+                    }
                     android.widget.Toast.makeText(
-                        this, "القيمة دي مش مقبولة - لسه على ${trimNumber(value)} $unit",
+                        this, "$why، ولسه على ${trimNumber(value)} $unit",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                     return@setPositiveButton
