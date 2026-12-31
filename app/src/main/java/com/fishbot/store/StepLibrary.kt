@@ -658,6 +658,15 @@ object StepLibrary {
                 // a row's step. The entry's history (its id, the day it was taught, its uses) stays; the numbers
                 // measured on the art do not.
                 seen = -1.0,
+                // And the bar, which is the same kind of number: a bar raised to 0.90 for the old crop then judged
+                // the new art on every row that borrows this entry - and the new art has never cleared it once on
+                // its own, MARGIN is 0.03, so the step sat under the bar, failed every time, and three failures
+                // benched a row that was repaired. ThresholdPolicy.afterNewPicture answers null when there is no
+                // raise to drop, so an ordinary repair keeps the number it had.
+                threshold = com.fishbot.learn.ThresholdPolicy.afterNewPicture(
+                    from = entry.threshold,
+                    taught = com.fishbot.record.MatchThreshold.STEP
+                )?.to ?: entry.threshold,
                 // The note under a fragile step names the old picture's drop, and the place the old control was
                 // found is not where this one may be.
                 anchor = "",
