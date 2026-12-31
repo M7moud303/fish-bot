@@ -84,16 +84,26 @@ object RunLine {
         return head + took + firstTry
     }
 
-    /** HH:mm, and the date too when it was not today - the report outlives the day it was written. */
-    fun clock(at: Long, now: Long): String = try {
+    /**
+     * HH:mm, and the date too when it was not today - the report outlives the day it was written.
+     *
+     * [dayStart] is where the app's day began, the same boundary the report's header names and its ledger is split
+     * by. A caller that knows it passes it, so «today» in the file has one definition; a caller that does not - a
+     * line read on its own - gets the calendar's day, which is what every line here said before the hour existed.
+     * With the hour at 06:00, 01:00 is the day before and the hour alone would have read as today's.
+     */
+    fun clock(at: Long, now: Long, dayStart: Long? = null): String = try {
         val time = SimpleDateFormat("HH:mm", Locale.US).format(Date(at))
-        if (sameDay(at, now)) time
+        if (sameDay(at, now, dayStart)) time
         else time + " " + SimpleDateFormat("d/M", Locale.US).format(Date(at))
     } catch (e: Throwable) {
         "—"
     }
 
-    private fun sameDay(a: Long, b: Long): Boolean {
+    private fun sameDay(a: Long, b: Long, dayStart: Long?): Boolean {
+        // The boundary first: it is the answer every other surface in the app gives. It is only used when it was
+        // computed from a clock at or after it, so "at or after the boundary" is the same day as b.
+        if (dayStart != null && b >= dayStart) return a >= dayStart
         val one = Calendar.getInstance().apply { timeInMillis = a }
         val two = Calendar.getInstance().apply { timeInMillis = b }
         return one.get(Calendar.YEAR) == two.get(Calendar.YEAR) &&

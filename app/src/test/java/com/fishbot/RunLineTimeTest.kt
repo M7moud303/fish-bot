@@ -47,6 +47,27 @@ class RunLineTimeTest {
     }
 
     @Test
+    fun theHourStandsAloneOnlyInsideTheAppsDay() {
+        // The report's row times are read against the boundary its header names, not the calendar's midnight. At
+        // 01:00 on the 2nd with the day starting at 06:00, the moment is inside the day that began on the 1st, so
+        // the hour stands alone; once that day's boundary has passed, the same moment is not today and says its date.
+        val zone = java.time.ZoneId.systemDefault()
+        fun ms(local: String): Long =
+            java.time.LocalDateTime.parse(local).atZone(zone).toInstant().toEpochMilli()
+        val moment = ms("2026-01-02T01:00:00")
+        assertEquals(
+            "01:00",
+            RunLine.clock(moment, ms("2026-01-02T03:00:00"), ms("2026-01-01T06:00:00"))
+        )
+        assertEquals(
+            "01:00 2/1",
+            RunLine.clock(moment, ms("2026-01-02T07:00:00"), ms("2026-01-02T06:00:00"))
+        )
+        // With no boundary given, the calendar's day answers, exactly as it did before the hour existed.
+        assertEquals("01:00", RunLine.clock(moment, ms("2026-01-02T03:00:00")))
+    }
+
+    @Test
     fun aRunWithNothingPlayedPrintsZeroAndNeverANegative() {
         val line = RunLine.of(
             at = at, now = at, done = 1, of = 1, ms = 0L, first = 1,

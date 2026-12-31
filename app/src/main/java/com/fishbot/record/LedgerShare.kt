@@ -213,7 +213,7 @@ object LedgerShare {
             // describes - so the flag is the fallback, not the other way round.
             val unconfirmedRow = status == FlowState.UNCONFIRMED || row.lastRunUnconfirmed
             val lastRun = if (row.lastRunAt > 0L) {
-                if (sameDay(row.lastRunAt, now)) {
+                if (sameDay(row.lastRunAt, dayStart)) {
                     // Counted where the run is counted, so the three words always add up to it.
                     runs++
                     if (unconfirmedRow) unconfirmed++
@@ -244,7 +244,7 @@ object LedgerShare {
             // The card's cut-off state, said here too, and only while it is newer than the run that
             // ended: an interrupted marker older than a clean run is history, not the row's state.
             val interrupted = if (row.interruptedAt > row.lastRunAt && row.interruptedAt > 0L) {
-                " · interrupted " + RunLine.clock(row.interruptedAt, now) +
+                " · interrupted " + RunLine.clock(row.interruptedAt, now, dayStart) +
                     (if (row.interruptedStep > 0) " step " + row.interruptedStep else "")
             } else ""
             // The bench state beside the streak, so a benched row and a row with a streak cannot be
@@ -253,7 +253,7 @@ object LedgerShare {
             // The marks the header counts, on the line that owns them. Only for a run that is today's,
             // which is the set the header counts - otherwise the line would mark a run the header never
             // counted, and the two would disagree in the other direction.
-            val runMarks = if (row.lastRunAt > 0L && sameDay(row.lastRunAt, now)) {
+            val runMarks = if (row.lastRunAt > 0L && sameDay(row.lastRunAt, dayStart)) {
                 runMarks(
                     done = row.lastRunDone, of = of, skipped = row.lastRunSkipped,
                     tries = row.lastRunTries, unconfirmed = unconfirmedRow,
@@ -267,7 +267,7 @@ object LedgerShare {
                 "row " + row.name + " · path " + row.path.size + " · play " + row.play.size +
                     " · today " + status + " · streak " + streak + benchState + interrupted +
                     " · " + lastRun + runMarks + whyLine +
-                    reviewNote(reason, row.reviewedAt, now)
+                    reviewNote(reason, row.reviewedAt, now, dayStart)
             )
         }
         // The file is named for today and the rows above it are today's, but the ledger block used to
@@ -401,7 +401,7 @@ object LedgerShare {
         // noticed. Without this line the report could only count cut-off runs, and the two fields
         // written for exactly this question had no reader at all - a field nobody reads is the same
         // shape as a value written on one side and never read on the other.
-        cutOffLine(todayLines, System.currentTimeMillis())?.let { head.appendLine(it) }
+        cutOffLine(todayLines, System.currentTimeMillis(), dayStart)?.let { head.appendLine(it) }
         // The press count, read back. The runner writes one event=done line per event with presses= on
         // it precisely so this file can answer «did that event actually do anything» without opening
         // log.txt: a line that ended with no press is not a success, and a day of them is a day of the
@@ -827,10 +827,10 @@ object LedgerShare {
         else -> " · وقف عند الخطوة " + step
     }
 
-    fun reviewNote(reason: String, reviewedAt: Long, now: Long): String {
+    fun reviewNote(reason: String, reviewedAt: Long, now: Long, dayStart: Long? = null): String {
         if (reason.isBlank()) return ""
         if (reviewedAt <= 0L) return " · محل نظر: " + reason
-        return " · محل نظر: " + reason + " · " + RunLine.clock(reviewedAt, now)
+        return " · محل نظر: " + reason + " · " + RunLine.clock(reviewedAt, now, dayStart)
     }
 
     fun captureHealth(lines: List<String>): String {
@@ -1201,7 +1201,7 @@ object LedgerShare {
      *
      * Pure, so the reading is tested without a phone: what it returns is a line of the report.
      */
-    fun cutOffLine(lines: List<String>, now: Long): String? {
+    fun cutOffLine(lines: List<String>, now: Long, dayStart: Long? = null): String? {
         val cutOff = lines.filter { it.contains("run=killed ") }
         if (cutOff.isEmpty()) return null
         val newest = cutOff.maxByOrNull { field(it, "t=")?.toLongOrNull() ?: 0L } ?: return null
@@ -1213,9 +1213,9 @@ object LedgerShare {
         // place a reader met two 13-digit numbers and had to subtract them to learn anything, on the
         // question anyone asks first about a cut-off run.
         val late = noticedAt > 0L && diedAt > 0L && noticedAt - diedAt > 10L * 60_000L
-        return "cut off — newest began " + (if (beganAt > 0L) RunLine.clock(beganAt, now) else "unknown") +
-            " · last activity " + (if (diedAt > 0L) RunLine.clock(diedAt, now) else "unknown") +
-            " · noticed " + (if (noticedAt > 0L) RunLine.clock(noticedAt, now) else "unknown") +
+        return "cut off — newest began " + (if (beganAt > 0L) RunLine.clock(beganAt, now, dayStart) else "unknown") +
+            " · last activity " + (if (diedAt > 0L) RunLine.clock(diedAt, now, dayStart) else "unknown") +
+            " · noticed " + (if (noticedAt > 0L) RunLine.clock(noticedAt, now, dayStart) else "unknown") +
             // The gap between the last thing the run wrote and the launch that found it is what
             // separates «الموبايل قتله» from «التطبيق كان مقفول الليل كله», so it is measured and said.
             (if (late) " (noticed late)" else "")
@@ -1372,13 +1372,14 @@ object LedgerShare {
         "?"
     }
 
-    /** Two times on the same calendar day, in the phone's own timezone. */
-    private fun sameDay(a: Long, b: Long): Boolean {
-        val one = java.util.Calendar.getInstance().apply { timeInMillis = a }
-        val two = java.util.Calendar.getInstance().apply { timeInMillis = b }
-        return one.get(java.util.Calendar.YEAR) == two.get(java.util.Calendar.YEAR) &&
-            one.get(java.util.Calendar.DAY_OF_YEAR) == two.get(java.util.Calendar.DAY_OF_YEAR)
-    }
+    /**
+     * Whether a moment is in the day this file is about: the boundary its header names, not the calendar's midnight.
+     *
+     * The rows said «اشتغل النهاردة» and printed the day's marks by comparing YEAR and DAY_OF_YEAR, so with the hour
+     * at 06:00 a run at 02:00 was yesterday for the marks, the budget and the header, and today on the row beneath
+     * that header - one file, two answers, on the run he is asking about.
+     */
+    private fun sameDay(at: Long, dayStart: Long): Boolean = at >= dayStart
 
     /** Keeps the newest three day files: a heavy day must not fill the disk with reports. */
     private fun rotate(dir: File, keep: File) {
