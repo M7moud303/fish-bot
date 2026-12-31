@@ -922,20 +922,16 @@ class HomeActivity : Activity(), PageHost {
             ).apply { topMargin = dp(Rows.GAP_DP) }
         }
         val profile = GameProfiles.current().id
-        // The switch and the permission are separate: the cell is on only when both are, and a
-        // press with the switch on but the permission missing goes to the permission screen.
-        val overlayStored = com.fishbot.capture.BubbleControl.overlayOn(this)
+        // The permission the bubble needs, read here because the cell is on only when it is granted and the switch
+        // is on: the cell's own line says why when it is not, and the caption under the bar is where the permission
+        // itself is reported and asked for.
         val overlayPerm = android.provider.Settings.canDrawOverlays(this)
-        val overlay = overlayStored && overlayPerm
         // «الاشعارات» is the app's own voice: the toasts and the standing lines. The capture
         // notification is a foreground-service notification and stays whatever this says.
         val notif = Say.enabled(this)
         // A switch that is on while something outside the app blocks it says so, rather than sitting
         // there looking on: the permission, or the system's own notification setting.
         cellBlocked.clear()
-        if (overlayStored && !overlayPerm) {
-            cellBlocked["فوق التطبيقات"] = "محتاج إذن النظام"
-        }
         // The bubble row and the overlay row are one permission seen twice. A bubble that is switched on
         // but cannot draw over the game is not on, and a page that shows it on and says nothing is what
         // left him with a switch that did nothing.
@@ -1047,29 +1043,6 @@ class HomeActivity : Activity(), PageHost {
                     }
                     build()
                 }),
-                "فوق التطبيقات" to (overlay to {
-                    // Both read at the press, like the other five cells. This one was still reading
-                    // what the page was built with: the bubble's press turns this switch on beside
-                    // him, and a page drawn before that sent the opposite of a value that had already
-                    // changed - so the press turned it off again. The permission was as old as the
-                    // page too, and it is the half that decides whether the press is an ask.
-                    val nowStored = com.fishbot.capture.BubbleControl.overlayOn(this)
-                    val nowPerm = android.provider.Settings.canDrawOverlays(this)
-                    if (nowStored && !nowPerm) {
-                        // It is on and the system is what is blocking it, so this press is the ask.
-                        com.fishbot.capture.BubbleControl.askFor(
-                            this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
-                        )
-                    } else {
-                        val stored = com.fishbot.capture.BubbleControl.setOverlay(this, !nowStored)
-                        if (!stored) {
-                            com.fishbot.capture.BubbleControl.askFor(
-                                this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
-                            )
-                        }
-                        build()
-                    }
-                }),
                 "الاشعارات" to (notif to {
                     // Two different switches wear this one cell. The switch is the app's own voice; the
                     // line under it is the system's refusal of the app's notifications, which is a switch
@@ -1112,6 +1085,26 @@ class HomeActivity : Activity(), PageHost {
                 })
             )
         )
+        // The overlay permission, as a line under the switch it belongs to. It was a second switch beside
+        // «الفقاعة العائمة», which read as two things to turn on: it is one thing, and this permission is what the
+        // bubble needs to stand over the game. A phone that has it reads a quiet line. A phone without it reads a
+        // sentence that says what pressing it does and presses it - a caption that only reports a state he cannot
+        // change from here is a dead end.
+        val overlayNow = android.provider.Settings.canDrawOverlays(this)
+        bar.addView(TextView(this).apply {
+            text = if (overlayNow) "فوق التطبيقات: مفتوح — الفقاعة تقدر تظهر فوق اللعبة"
+            else "محتاج إذن الظهور فوق التطبيقات — اضغط هنا"
+            setTextColor(
+                getColor(if (overlayNow) dev.glasskit.R.color.muted else dev.glasskit.R.color.orange)
+            )
+            IosTypography.apply(this, Style.CAPTION)
+            setPadding(dp(16), dp(6), dp(16), 0)
+            if (!overlayNow) {
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { askForOverlayPermission() }
+            }
+        })
         return bar
     }
 
@@ -1203,7 +1196,6 @@ class HomeActivity : Activity(), PageHost {
         "تسجيل تلقائي" -> "يبدأ لما اللعبة تفتح"
         "مراقبة فقط" -> "البوت يشوف ومش يدوس"
         "الفقاعة العائمة" -> "دايرة تحكم عايمة"
-        "فوق التطبيقات" -> "الفقاعة تظهر فوق غيرها"
         "الاشعارات" -> "رسايل التطبيق بس"
         else -> null
     }
