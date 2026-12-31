@@ -25,15 +25,22 @@ import org.json.JSONObject
  */
 object StepCarry {
 
-    /** The settings and the learning that survive a re-teach, by key in the step's own JSON. */
+    /**
+     * The settings and the learning that survive a re-teach, by key in the step's own JSON.
+     *
+     * "threshold" was on this list under the comment "the bar the step is judged by, which a run's own observations may
+     * have lowered", and it was wrong: the bar belongs to the picture. Every raise it ever earned was earned on the old
+     * crop, and a fresh crop has never been looked for - so carrying it judged new art by a number measured on art that
+     * is gone, and the step timed out under a line nothing could match. The number a new picture starts at is the one
+     * he taught, which is what ThresholdPolicy.afterNewPicture says and what the two doors that hand a step a new
+     * picture now write.
+     */
     val KEYS: List<String> = listOf(
         // Required or optional, and how well it has held up on real runs.
         "fallback",
         "record",
         // The timeout he set by hand, which the fresh recording cannot state.
         "timeoutOverrideMs",
-        // The bar the step is judged by, which a run's own observations may have lowered.
-        "threshold",
         // Whether repeating was his decision rather than the recorder's count.
         "repeatChosen",
         // The wait it earned from its own hits.

@@ -867,6 +867,13 @@ object EventRows {
             // an equal key means the same button pressed the same way.
             val sameControl = StepCarry.keepsHistory(o.optString(CONTROL), control)
             if (control.isNotBlank()) o.put(CONTROL, control) else o.remove(CONTROL)
+            // And the bar goes with the picture it was measured on. A repair replaces the crop, so a bar a run raised
+            // for the old one came back to the number he taught rather than judging art that is no longer there -
+            // ThresholdPolicy.afterNewPicture is the rule, and this door did not write the key at all.
+            com.fishbot.learn.ThresholdPolicy.afterNewPicture(
+                from = o.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP),
+                taught = com.fishbot.record.MatchThreshold.STEP
+            )?.let { o.put("threshold", it.to) }
             // What the old picture was called about is not true of the new one - but this is not "remove it":
             // `step` is the measurement of the NEW crop (EventRecorder.stopAsync builds it), which is exactly what
             // saveSteps writes with the same expression. Removing the key made a repair on a control that moves
@@ -1600,6 +1607,14 @@ object EventRows {
                 // One old step is inherited once only, or two new steps would share one history.
                 byControl[control]?.remove(same)
                 for (key in CARRIED_KEYS) if (same.has(key)) fresh.put(key, same.get(key))
+                // The bar belongs to the picture, not to the step, and it is not on the carried list for that
+                // reason: every raise it earned was measured on the crop this step no longer shows. It goes back to
+                // the number he taught - MatchThreshold.STEP, which is where a row step starts, because nothing
+                // stores a per-step taught threshold - and ThresholdPolicy is the one place that says so.
+                com.fishbot.learn.ThresholdPolicy.afterNewPicture(
+                    from = same.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP),
+                    taught = com.fishbot.record.MatchThreshold.STEP
+                )?.let { fresh.put("threshold", it.to) }
                 // The control's history comes with it; the old picture's scores do not, because the scores are what
                 // lowers the bar and this step now shows a different crop. Written back as a copy - the record in
                 // `fresh` is the same instance as the old step's.

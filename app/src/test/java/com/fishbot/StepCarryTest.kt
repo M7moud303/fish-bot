@@ -23,11 +23,15 @@ class StepCarryTest {
         // measured on the picture being replaced rather than a setting about the control.
         assertTrue(keys.containsAll(listOf("fallback", "record", "timeoutOverrideMs")))
         assertFalse("seen is the old picture's best score and decides fragile", keys.contains("seen"))
-        // The five it did not, and could not get any other way.
+        // The four it did not, and could not get any other way.
         assertTrue(
             "the page's repeat answer and the run's earned wait are carried only here",
-            keys.containsAll(listOf("threshold", "repeatChosen", "waitMs", "effect", "effectDefault"))
+            keys.containsAll(listOf("repeatChosen", "waitMs", "waitBase", "effect", "effectDefault"))
         )
+        // And the bar is not one of them: it was carried once, under the comment "the bar the step is judged by", and
+        // every raise it held was measured on the picture being replaced. A fresh crop has never been looked for, so
+        // the number it starts at is the one he taught - ThresholdPolicy.afterNewPicture, at both picture doors.
+        assertFalse("the bar belongs to the picture, not to the step", keys.contains("threshold"))
     }
 
     @Test

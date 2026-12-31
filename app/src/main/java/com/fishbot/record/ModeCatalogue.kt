@@ -733,6 +733,12 @@ object ModeCatalogue {
             if (control.isNotBlank()) fresh.put(CONTROL, control)
             carried[control]?.let { same ->
                 for (key in CARRIED) if (same.has(key)) fresh.put(key, same.get(key))
+                // The bar belongs to the picture here too: this crop has never been looked for, so the number it
+                // starts at is the one he taught, not the one the old crop earned.
+                com.fishbot.learn.ThresholdPolicy.afterNewPicture(
+                    from = same.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP),
+                    taught = com.fishbot.record.MatchThreshold.STEP
+                )?.let { fresh.put("threshold", it.to) }
                 // The row path's rule, for the mode path's own writer: the control's history comes with it, the old
                 // picture's scores do not - they are what lowers a bar, and the crop is new.
                 (fresh.opt("record") as? org.json.JSONObject)?.let {
