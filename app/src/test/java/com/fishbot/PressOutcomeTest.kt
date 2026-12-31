@@ -79,11 +79,13 @@ class PressOutcomeTest {
     }
 
     @Test
-    fun theBoxIsAskedForAShareOfItsOwnCells() {
-        // The same floor the elsewhere branch uses, applied to the box's own area: two cells out of a box of 600 is
-        // over 0.2% of it, and two out of the whole grid is under it - so the box may not be satisfied by less than
-        // the screen would be.
+    fun theBoxIsAskedForACountOfItsOwnCellsNotAShare() {
+        // This pinned a share of the box - two cells of 600 landed, two of the whole grid did not - and that share was
+        // never in force: the whole-screen fraction it borrowed makes the number 2 for every control under about a
+        // thousand of the frame's cells, so it decided nothing and described a rule the code did not have. The rule is
+        // a count: two of the control's own cells is a landing whatever the control's size, and one is a flicker.
         assertEquals(PressOutcome.LANDED, pressOutcome(result(20), box(2, of = 600)))
-        assertEquals(PressOutcome.ELSEWHERE, pressOutcome(result(20), box(2, of = cells)))
+        assertEquals(PressOutcome.LANDED, pressOutcome(result(20), box(2, of = cells)))
+        assertEquals(PressOutcome.ELSEWHERE, pressOutcome(result(20), box(1, of = cells)))
     }
 }

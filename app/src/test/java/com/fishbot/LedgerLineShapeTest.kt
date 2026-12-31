@@ -23,6 +23,22 @@ class LedgerLineShapeTest {
         assertEquals("the line opens with its own time", "t=$at", line.substringBefore(' '))
 
     @Test
+    fun thePressElsewhereLineCarriesTheBoxNumbersToo() {
+        // `share=` is the whole screen, so it cannot tell two cells of forty from ten of four hundred. The three
+        // numbers beside it are the control's own face and the floor the judgement used.
+        val line = RunLedger.pressElsewhereLine(
+            at = at, event = "rowpath:event-1", step = "s1", box = "10,20,30x40",
+            share = 0.42f, popup = "no", gone = 0, changed = 2, cells = 40, floor = 2
+        )
+        assertTrue(line, line.contains("changed=2"))
+        assertTrue(line, line.contains("cells=40"))
+        assertTrue(line, line.contains("floor=2"))
+        // And a caller that does not have them writes the line it wrote before.
+        val old = RunLedger.pressElsewhereLine(at, "rowpath:event-1", "s1", "1,2,3x4", 0.5f, "unknown")
+        assertTrue("the old shape lost nothing: " + old, old.endsWith("gone=0"))
+    }
+
+    @Test
     fun thePressAgeLineCarriesTheTimeAndTheAccount() {
         val line = RunLedger.pressAgeLine(at, "step-0", 240L, "acc1")
         opensWithTime(line)

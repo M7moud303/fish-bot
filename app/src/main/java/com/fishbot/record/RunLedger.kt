@@ -369,9 +369,19 @@ object RunLedger {
          * the press landed. Written as a field rather than folded into popup, because the two answer
          * different questions and a reader must be able to tell a landed press from a missed one.
          */
-        gone: Int = 0
+        gone: Int = 0,
+        /**
+         * How many of the control's own cells changed, how many it covers, and the floor the judgement used.
+         *
+         * `share=` is the whole screen, so it cannot tell two cells of forty from ten of four hundred - the same
+         * share and two different presses. Written when the caller has them, so a line keeps the shape it had.
+         */
+        changed: Int = -1,
+        cells: Int = -1,
+        floor: Int = -1
     ): String = "t=$at press=elsewhere event=${clean(event)} step=${clean(step)} " +
-        "box=${clean(box)} share=${String.format(Locale.US, "%.3f", share)} popup=${clean(popup)} gone=$gone"
+        "box=${clean(box)} share=${String.format(Locale.US, "%.3f", share)} popup=${clean(popup)} gone=$gone" +
+        (if (changed >= 0 && cells >= 0 && floor >= 0) " changed=$changed cells=$cells floor=$floor" else "")
 
     /**
      * A seam in the ledger: where a run began, where it ended, or where one was found to have been killed.
@@ -810,8 +820,13 @@ object RunLedger {
         box: String,
         share: Float,
         popup: String,
-        gone: Int = 0
-    ): Boolean = append(context, pressElsewhereLine(at, event, step, box, share, popup, gone))
+        gone: Int = 0,
+        changed: Int = -1,
+        cells: Int = -1,
+        floor: Int = -1
+    ): Boolean = append(
+        context, pressElsewhereLine(at, event, step, box, share, popup, gone, changed, cells, floor)
+    )
 
     /** Queues the start of a run. Same queue and same trim as an attempt: one kind of line, one file. */
     fun begin(context: Context, at: Long, event: String, loop: Int, acct: String = ""): Boolean =

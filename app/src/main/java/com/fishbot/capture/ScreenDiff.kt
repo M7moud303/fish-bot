@@ -533,8 +533,13 @@ fun pressOutcome(result: ScreenDiff.Result, box: ScreenDiff.BoxChange): PressOut
     // on a game that animates inside its controls, a press that missed but landed in an animating rectangle read as
     // a landing, the step advanced, and the run failed one step later. The box is asked the same question the
     // screen is: a share of the cells it covers, and never fewer than two of them.
-    val needed = maxOf(2, kotlin.math.ceil(box.cells * MIN_CHANGED_FRACTION.toDouble()).toInt())
-    if (box.cells > 0 && box.changed >= needed) return PressOutcome.LANDED
+    //
+    // Two cells is the rule, and it is written as two. It used to be max(2, ceil(cells * MIN_CHANGED_FRACTION)) - a
+    // whole-screen floor borrowed for a control's own face - which is 2 for every control smaller than about a
+    // thousand of the frame's 1152 cells, so the fraction never decided anything and the sentence above described a
+    // rule the code did not have. A press that changed one cell is a flicker; a real landing lights the control's
+    // face, which is far more than two.
+    if (box.cells > 0 && box.changed >= PRESS_FLOOR_CELLS) return PressOutcome.LANDED
     val share = result.changed.toFloat() / result.cells.coerceAtLeast(1).toFloat()
     // Below the floor this file already uses for "a change at all", it is noise rather than
     // evidence: the ladder owns that case, not this rule.
@@ -542,6 +547,15 @@ fun pressOutcome(result: ScreenDiff.Result, box: ScreenDiff.BoxChange): PressOut
     if (share > MAX_CHANGED_FRACTION) return PressOutcome.LANDED
     return PressOutcome.ELSEWHERE
 }
+
+/**
+ * How many of the pressed control's own cells must change for the press to count as landed.
+ *
+ * Two, and it is a count rather than a share of the box: the box is a control's face, which is tens of cells on this
+ * game, and a share of it would make a large control need a change across half its face and a small one need a single
+ * flicker. The ledger writes this number beside the press so a reader can see the floor the judgement used.
+ */
+const val PRESS_FLOOR_CELLS = 2
 
 /** What a press did to the screen, in the three shapes the runner can act on. */
 enum class PressOutcome {

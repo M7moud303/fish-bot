@@ -4446,7 +4446,12 @@ class FlowRunner(
                             RunLedger.pressElsewhere(
                                 context, nowMs, event.id, step.id,
                                 "${match.x},${match.y},${match.width}x${match.height}",
-                                share, popup, gone = if (gone) 1 else 0
+                                share, popup, gone = if (gone) 1 else 0,
+                                // The numbers the share cannot carry: how much of the control's own face moved, out
+                                // of how much of it, against the floor the judgement used. Two cells of forty and ten
+                                // of four hundred are the same share and two different presses.
+                                changed = atBox.changed, cells = atBox.cells,
+                                floor = com.fishbot.capture.PRESS_FLOOR_CELLS
                             )
                             // The decision is PressElsewhere's, so it can be tested without a frame.
                             when (val verdict = PressElsewhere.of(gone, popup)) {
