@@ -1483,12 +1483,21 @@ class FlowRunner(
      * Called when an event ends or fails: the region that press was watching is another event's screen from here
      * on, so the check can never settle honestly. Written as unchecked rather than dropped - a step left without a
      * verdict is the thing the ledger line exists to avoid.
+     *
+     * [why] is what the report reads, and it is a parameter because one caller is not the run ending: the press
+     * before a new press was cut short by that press, not by the screen and not by the event ending. `ended` was the
+     * only why-word that is not a capture fault, so a fast row - the common case, where most presses leave no effect
+     * line at all - produced the one word that sends him hunting a stopping bug, while the real fact (those presses
+     * never got a verdict, so `unchanged` can never accuse a fast row) stayed invisible.
+     *
+     * `waited = -1` because no window ever opened for these presses: 0 is a measured zero wait, and the line prints
+     * `-` for -1 the way it already prints `-` for an unmeasured delta.
      */
-    private fun settlePendingEffect() {
+    private fun settlePendingEffect(why: String = "ended") {
         val pending = pendingEffect ?: return
         RunLedger.effect(
-            context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, 0L,
-            why = "ended"
+            context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, -1L,
+            why = why
         )
         pendingEffect = null
     }
@@ -1667,14 +1676,14 @@ class FlowRunner(
         // so the reading covered only the last press of a cluster and the three-press sentence was built
         // from whichever presses happened to be last. Unchecked is the honest word for it: the press was
         // cut short by the next one, not by the screen, and nothing was judged.
-        settlePendingEffect()
+        settlePendingEffect("overlapped")
         // Our own window moved off the press just now, so the screen this press is read against changed
         // before the finger moved: the comparison would see the bubble and call it the press's effect.
         // Written as unchecked, the one word the reading counts neither way, because nothing about the
         // game was measured. Read and cleared for every press, so it cannot mark the next one.
         if (TapGate.takePressMovedOurWindow()) {
             RunLedger.effect(
-                context, nowMsForLedger(), event.id, step.id, StepEffect.NONE_WORD, -1.0, 0L,
+                context, nowMsForLedger(), event.id, step.id, StepEffect.NONE_WORD, -1.0, -1L,
                 why = "moved"
             )
             return
@@ -1688,7 +1697,7 @@ class FlowRunner(
             // The box could not be read on this frame: nothing was measured, and that is written as such -
             // never as a pass and never as a press that did nothing.
             RunLedger.effect(
-                context, nowMsForLedger(), event.id, step.id, StepEffect.NONE_WORD, -1.0, 0L,
+                context, nowMsForLedger(), event.id, step.id, StepEffect.NONE_WORD, -1.0, -1L,
                 why = "blind"
             )
             return

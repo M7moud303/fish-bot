@@ -1056,11 +1056,15 @@ object LedgerShare {
         // that always carried two zeroes would read as a change in the app rather than in the rows.
         val saw = (if (count(StepEffect.SAW_CHANGE_WORD) > 0) " · saw-change " + count(StepEffect.SAW_CHANGE_WORD) else "") +
             (if (count(StepEffect.SAW_SAME_WORD) > 0) " · saw-same " + count(StepEffect.SAW_SAME_WORD) else "")
-        // Why each unlooked press went unlooked. Three of the four are capture, one is the run ending,
-        // and the distinction is the whole reason the capture line exists beside this one.
+        // Why each unlooked press went unlooked. Four of the five are capture or the run's own end, and the fifth -
+        // `overlapped` - is neither: the next press landed before this one's window closed, so it never got a
+        // verdict at all. That is the ordinary case on a fast row, and reading it as a run that stopped sends him
+        // after a bug that is not there - while `unchanged`, the word that would accuse the row, can never be said
+        // about a press nobody judged.
         fun whyCount(word: String) = effects.count { field(it, "effect=") == "unchecked" && field(it, "why=") == word }
         val blind = whyCount("blind")
         val whys = (if (whyCount("ended") > 0) " · ended " + whyCount("ended") else "") +
+            (if (whyCount("overlapped") > 0) " · overlapped " + whyCount("overlapped") else "") +
             (if (whyCount("moved") > 0) " · moved " + whyCount("moved") else "") +
             // Printed at zero on purpose: it is the only one that says the capture was blind, and a
             // capture fault that goes silent on the day it stops is the thing this line is for.

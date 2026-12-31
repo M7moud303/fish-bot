@@ -641,9 +641,12 @@ object RunLedger {
          * Why a press was not measured, for the lines that say unchecked.
          *
          * `unchecked` means "we did not look", and the report counted them as one thing - which read as
-         * a row whose steps declare no effect, a row to re-teach, when the cause was the capture. The
-         * four kinds are named: the run ended before the window closed, our own window moved off the
-         * press, the frame at the control's place was blind, or the phone cancelled the gesture.
+         * a row whose steps declare no effect, a row to re-teach, when the cause was the capture. Five kinds are
+         * named now, and only one of them is neither a capture fault nor the run ending: `ended` (the run ended
+         * before the window closed), `moved` (our own window moved off the press), `blind` (the frame at the
+         * control's place was blind), `cancelled` (the phone cancelled the gesture), and `overlapped` (the next
+         * press landed before this one's window closed, so it never got a verdict at all - the ordinary case on a
+         * fast row, and the one that must not be read as a run that stopped).
          */
         why: String = ""
     ): String {
@@ -657,8 +660,11 @@ object RunLedger {
             else -> " from=${com.fishbot.capture.FramePrint.hex(from)} to=${com.fishbot.capture.FramePrint.hex(to)}" +
                 " ham=${com.fishbot.capture.FramePrint.distance(from, to)}"
         }
+        // -1 is "no window ever opened", and 0 is a measured zero wait: the same distinction `delta` already draws
+        // with `-`, because a zero on this line reads as a measurement of how long the screen was given.
+        val waitedText = if (waited < 0L) "-" else waited.toString()
         return "t=$at effect=${clean(effect)} event=${clean(event)} step=${clean(step)} " +
-            "delta=$measured waited=$waited" + (if (why.isBlank()) "" else " why=${clean(why)}") + prints
+            "delta=$measured waited=$waitedText" + (if (why.isBlank()) "" else " why=${clean(why)}") + prints
     }
 
     /** Queues that line. */
