@@ -3588,9 +3588,16 @@ class FlowRunner(
             )
             if (nowMs - selectionArmedAt > judgeCeiling) {
                 log("مش هحكم على اختيار الصف — الفريم بعد ${nowMs - selectionArmedAt}ms (السقف $judgeCeiling)")
+                // The ceiling fires when the frames came slower than the median believed, so walking on to the
+                // next step's picture on a screen that never redrew is the harm the two fixes above removed from
+                // the other branch: the next step then fails after its own fifteen seconds, under its own name, and
+                // the line he reads charges a step that was never the one that failed. When the phone really gave no
+                // frames, the honest stop is the one that says so.
+                val stalled = TimeoutBlame.phoneAtFault(selectionFrames, medianGapMs())
                 awaitingSelection = false
                 selectionArmedAt = 0L
                 selectionFrames = 0
+                if (stalled) abort(StopWhy.SLOW_DEVICE)
                 return
             }
             // Fewer looks than a decision needs is a wait, not a verdict. One frame is always fewer than
