@@ -187,11 +187,7 @@ data class EventRow(
          * to twenty rows. It is a local file on the app's own storage, so it is cheap; if a slow phone shows
          * it, the count moves into [EventRows.list] as a field read once per row - not before.
          */
-        fun hasPicture(step: FlowStep): Boolean {
-            val path = step.image
-            if (path.isNullOrBlank()) return false
-            return runCatching { java.io.File(path).isFile }.getOrDefault(false)
-        }
+        fun hasPicture(step: FlowStep): Boolean = Pictures.canSee(step.image)
     }
 
     // Taught means a step the bot can actually see: a recovered draft has steps with no pictures,

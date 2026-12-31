@@ -213,7 +213,14 @@ data class StepNote(
      * that is there, while the step's own page said «خطوة هشة» and offered the crop. Read from what the writer
      * wrote, and from the image when an older file carries no key.
      */
-    val draft: Boolean = false
+    val draft: Boolean = false,
+    /**
+     * True when the step's picture is on disk, not only named: the row's rule, read once at parse time.
+     *
+     * It is a field rather than a check at the page because the page asks it for every step of every mode on every
+     * redraw, and because the catalogue's own taught flags are read from it.
+     */
+    val taught: Boolean = false
 ) {
     companion object {
         /**
@@ -269,8 +276,19 @@ data class ModeEntry(
     /** The one sentence the switch's caption shows for a visible mode, or "" when nobody sees it. */
     val visibilityNote: String get() = mode.visibilityNote
 
-    val pathTaught: Boolean get() = path.isNotEmpty()
-    val playTaught: Boolean get() = play.isNotEmpty()
+    /**
+     * Taught means a step the bot can actually see, the row's own rule: a name and a file behind it.
+     *
+     * This answered `path.isNotEmpty()`, so a mode whose pictures were pruned read taught, the modes page counted it
+     * and offered it, and the run stopped at the first gone picture - while the row's page refused the same state in
+     * its own words. The weaker rule sat on the page he picks a mode from.
+     *
+     * Both lists are asked because either can be the populated one: the notes are parsed from the same file, and a
+     * catalogue built in memory carries only the steps. Both sides use [Pictures.canSee], so neither can answer with
+     * the name alone.
+     */
+    val pathTaught: Boolean get() = pathNotes.any { it.taught } || path.any { EventRow.hasPicture(it) }
+    val playTaught: Boolean get() = playNotes.any { it.taught } || play.any { EventRow.hasPicture(it) }
     /**
      * Steps whose picture is there and unstable, counted apart from steps with no picture at all.
      *
@@ -917,7 +935,8 @@ object ModeCatalogue {
                     note = o.optString("anchor", ""),
                     fragile = o.optBoolean("fragile", false),
                     stable = o.optDouble("stable", 0.0).toFloat(),
-                    draft = StepNote.draftOf(o)
+                    draft = StepNote.draftOf(o),
+                    taught = Pictures.canSee(o.optString("image"))
                 )
             )
         }
