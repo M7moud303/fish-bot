@@ -752,7 +752,14 @@ object AutoRecord {
         recordTarget = null
         TeachDiag.report(context, TeachDiag.Cause.CAPTURE_REFUSED)
         SafetyLog.write(context, "capture consent denied: recording not started")
-        Say.show(context, "التقاط الشاشة اترفض — مش هبدأ تسجيل من غير صور. اضغط تاني ووافق على الإذن.")
+        // Said as the refusal it is: this press started nothing, so it is not chatter, and with the notifications
+        // switch off the press used to be silent. And the cause's own sentence above no longer promises a taps-only
+        // recording - it is shared with a finished session that really did record taps, so it names the cause and
+        // this door, which knows the outcome, says it.
+        com.fishbot.ui.Say.refuse(
+            context,
+            "التعليم مبدأش — التقاط الشاشة اترفض. اضغط تاني ووافق على الإذن."
+        )
     }
 
     private fun waitForCapture(context: Context, attempt: Int) {
@@ -1380,7 +1387,12 @@ object AutoRecord {
             for (line in EventRecorder.teachStepLines) SafetyLog.write(context, "teach: $line")
             if (saved) {
                 teachSaves++
-                discardDraft(context)
+                // The same question that gates the write, gating the discard: a repair has no draft, and its cure is
+                // the step itself. There is one slot on disk, so an ungated discard let any successful repair of any
+                // step on any event erase the only copy of a full teach that had not been saved yet - the full teach
+                // then had to be redone by hand, the "teach draft recovered" line never appeared, and the draft that
+                // existed to save it is what lost it.
+                if (target.stepId == null) discardDraft(context)
             }
             if (saved) {
                 TeachDiag.clear()
