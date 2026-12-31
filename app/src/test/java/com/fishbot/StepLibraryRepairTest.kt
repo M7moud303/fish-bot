@@ -288,4 +288,49 @@ class StepLibraryRepairTest {
         assertEquals("the shared entry was repaired for everyone instead of this row only",
             entry.image, StepLibrary.all(context).single().image)
     }
+
+    @Test
+    fun aRowsReadThatFailsLeavesTheLibraryAlone() {
+        twoRowsSharingOneStep()
+        val before = StepLibrary.all(context).single()
+        val corrected = picture(File(context.cacheDir, "corrected-unread.png"), 1)
+        assertNotEquals(StepLibrary.hashOf(corrected.absolutePath), before.hash)
+        // A rows read that throws: the active account's key holds an int, so AccountStore.active throws inside
+        // EventRows.list before it can return a row.
+        context.getSharedPreferences("accounts", Context.MODE_PRIVATE).edit()
+            .putInt("active", 7).commit()
+
+        val done = EventStore.repairSharedStep(context, before.id, corrected)
+
+        assertFalse("a repair that could not read the rows reported success", done)
+        val after = StepLibrary.all(context).single()
+        assertEquals("the entry was replaced while the rows were unread", before.image, after.image)
+        assertEquals("the hash moved on a repair that never happened", before.hash, after.hash)
+        assertEquals("the rev moved on a repair that never happened", 0, after.rev)
+        assertFalse(
+            "a picture was copied into the library folder",
+            File(context.filesDir, "steps/${before.id}-r1.png").exists()
+        )
+        assertEquals("and no previous picture was recorded for a repair that never happened", before.prevImage, after.prevImage)
+    }
+
+    @Test
+    fun theSamePictureTwiceIsNotASecondRepair() {
+        twoRowsSharingOneStep()
+        val corrected = picture(File(context.cacheDir, "same-twice.png"), 1)
+        assertTrue(EventRows.acceptCandidate(context, "rowA", "step-a", corrected, "acc1"))
+        val once = StepLibrary.all(context).single()
+        assertEquals("the first repair did not land", 1, once.rev)
+
+        // The card said the repair failed, so he pressed again with the same picture.
+        assertTrue(EventStore.repairSharedStep(context, once.id, corrected))
+
+        val twice = StepLibrary.all(context).single()
+        assertEquals("a second press with the same picture bumped the rev", 1, twice.rev)
+        assertEquals("and it replaced the picture again", once.image, twice.image)
+        assertFalse(
+            "another picture was copied into the library folder",
+            File(context.filesDir, "steps/${once.id}-r2.png").exists()
+        )
+    }
 }

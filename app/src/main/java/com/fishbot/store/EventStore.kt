@@ -445,9 +445,15 @@ object EventStore {
      */
     fun repairSharedStep(context: Context, ref: String, picture: java.io.File?): Boolean {
         if (ref.isBlank()) return false
+        // Read before the write. The repair is the half that cannot be taken back from here, and a rows read that
+        // threw after it left the library on a new picture with its rev bumped, the borrowing rows still benched on
+        // the picture that no longer exists, and the card saying the repair failed - so he pressed «صلّح» again, and
+        // every press copied another picture into the library folder. A read that fails is a real failure now, and
+        // the first press is the first attempt.
+        val rows = runCatching { EventRows.list(context) }.getOrNull() ?: return false
         val repaired = StepLibrary.repair(context, ref, picture) ?: return false
         var cleared = 0
-        for (row in EventRows.list(context)) {
+        for (row in rows) {
             val carries = (row.path + row.play).any { it.ref == ref }
             if (!carries) continue
             clearBench(context, row.id)

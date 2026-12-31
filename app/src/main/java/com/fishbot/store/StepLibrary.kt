@@ -617,6 +617,13 @@ object StepLibrary {
             val at = steps.indexOfFirst { it.id == id }
             if (at < 0) return@update
             val entry = steps[at]
+            // The same picture again is not a repair. Nothing compared the hashes, so every press of «صلّح» bumped
+            // the rev and copied another file into the library folder - and a card that had said the repair failed
+            // sent him straight back to press it again.
+            if (hash == entry.hash) {
+                repaired = entry
+                return@update
+            }
             val rev = entry.rev + 1
             val target = File(imagesDir(context), "$id-r$rev.png")
             if (target.length() <= 0L && !picture.copyFileAtomic(target)) {
