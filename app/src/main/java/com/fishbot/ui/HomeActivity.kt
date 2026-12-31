@@ -2625,8 +2625,12 @@ class HomeActivity : Activity(), PageHost {
         )
         card.addView(
             android.widget.TextView(this).apply {
-                // The one thing he might expect to find and will not, said before he looks for it.
-                text = "صور اللي البوت شايفه يوم بيوم مش جواها — دي تسجيل للشاشة مش حاجة علّمتها."
+                // The one thing he might expect to find and will not, said before he looks for it. And what a
+                // restore does to what is already on the phone: the button below says it per file, and a caption
+                // that stopped at "it does not wipe" was the weaker half of the same fact.
+                text = "صور اللي البوت شايفه يوم بيوم مش جواها — دي تسجيل للشاشة مش حاجة علّمتها. " +
+                    "والرجوع من نسخة مش بيمسح حاجة: اللي في الملف بيتحط فوق اللي على الموبايل لو أحدث منه بس، " +
+                    "واللي مش في الملف بيفضل زي ما هو."
                 setTextColor(getColor(dev.glasskit.R.color.muted))
                 IosTypography.apply(this, Style.CAPTION)
                 setPadding(dp(8), dp(0), dp(8), dp(8))
