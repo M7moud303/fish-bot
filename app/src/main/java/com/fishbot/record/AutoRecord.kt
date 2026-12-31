@@ -638,6 +638,12 @@ object AutoRecord {
             TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
             return
         }
+        // The last session's failure goes with the session that failed. The three aimed doors do this
+        // and this one did not, and this is the door behind the plain «سجّل» button: after a teach that
+        // produced nothing, the sentence it ended with stayed up - home prints TeachDiag.line as its
+        // warning - so a new session began under the previous one's fault, and he went looking for a
+        // problem in a teach that was working.
+        TeachDiag.clear()
         // The game package is learned from a press, not from here. What this read was the last app
         // other than ours to come to the front, which is the game only if he happened to come from it:
         // a teach begun after a message learned the messenger as the game, for good, because learning

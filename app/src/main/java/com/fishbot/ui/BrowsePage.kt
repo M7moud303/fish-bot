@@ -802,6 +802,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             toast("التعليم من الشاشة محتاج أندرويد 13 أو أحدث")
             return
         }
+        // And the last session's failure goes with the session that failed, as it does at every other
+        // door into a teach: this session is not the one that ended with that sentence. Below the
+        // capture check, not above it: a phone that cannot start the capture at all started no session
+        // either, and a refused press does not clear the line it refused under.
+        TeachDiag.clear()
         EventRecorder.startIdentity(accountId)
         toast("دوس على اسم الحساب أو الآي دي في اللعبة — هيتعلم من الشاشة")
     }
