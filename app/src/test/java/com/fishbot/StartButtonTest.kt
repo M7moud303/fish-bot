@@ -2,6 +2,7 @@ package com.fishbot
 
 import com.fishbot.ui.Gates
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -200,21 +201,15 @@ class StartButtonTest {
     }
 
     @Test
-    fun aPausedCaptureRefusesTheStartAndNamesTheSwitch() {
-        // pause() refuses while a run is live, so a live run on a paused capture is a run started after the pause -
-        // and it can never see a frame. It used to start and die five seconds later on the dead man, blaming the
-        // camera; the press refuses now and names the switch that undoes it.
-        val paused = ready().copy(capturePaused = true)
-        assertEquals(Gates.Opens.PAUSED, Gates.startButton(paused).opens)
-        assertTrue(Gates.startButton(paused).subtitle.contains("تسجيل الصور"))
-        // It does not outrank a gate that refuses on its own account...
-        assertEquals(Gates.Opens.SAFETY, Gates.startButton(paused.copy(safeMode = true)).opens)
-        assertEquals(Gates.Opens.TEACH, Gates.startButton(paused.copy(rows = 0, taught = 0)).opens)
-        assertEquals(Gates.Opens.ACCOUNT, Gates.startButton(paused.copy(accountKnown = false)).opens)
-        assertEquals(Gates.Opens.AUTOPILOT, Gates.startButton(paused.copy(autopilot = false)).opens)
-        // ...and it does come before the two spent warnings, which let the press through.
-        assertEquals(Gates.Opens.PAUSED, Gates.startButton(paused.copy(overlay = false, overlayAsked = true)).opens)
-        assertEquals(Gates.Opens.PAUSED, Gates.startButton(paused.copy(batteryFree = false, batteryAsked = true)).opens)
+    fun aPausedCaptureIsRefusedByTheStartFunnelNotByThisButton() {
+        // A paused capture is a running one - CaptureService.pause refuses unless a session is live - so the button's
+        // first branch is «إيقاف» and a pause gate here could never be drawn: the state a paused phone is in reads
+        // STOP, and the press that follows stops the session, which is what its name says. The refusal that matters
+        // is in startGates, the funnel every row and mode start passes through, and this pins both halves.
+        assertEquals(Gates.Opens.STOP, Gates.startButton(ready().copy(running = true)).opens)
+        assertEquals(Gates.PAUSED_START_LINE, Gates.pausedStartLine(paused = true))
+        assertNull(Gates.pausedStartLine(paused = false))
+        assertTrue("the line does not name the switch", Gates.PAUSED_START_LINE.contains("تسجيل الصور"))
     }
 
     @Test

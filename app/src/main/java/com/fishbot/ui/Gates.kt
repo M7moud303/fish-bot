@@ -99,9 +99,7 @@ object Gates {
     }
 
     /** What the one start button does when it is pressed. */
-    enum class Opens {
-        START, STOP, SERVICE, OVERLAY, NOTIFICATIONS, BATTERY, SAFETY, TEACH, AUTOPILOT, ACCOUNT, PAUSED
-    }
+    enum class Opens { START, STOP, SERVICE, OVERLAY, NOTIFICATIONS, BATTERY, SAFETY, TEACH, AUTOPILOT, ACCOUNT }
 
     /** The one start button's own words: its title, its line, and what a press on it does. */
     data class StartButton(val title: String, val subtitle: String, val opens: Opens)
@@ -205,18 +203,21 @@ object Gates {
          * card read «ابدأ» and the press started a run that stopped a second later. It was the one precondition the
          * session refuses for that this button did not name; the default keeps the older callers starting.
          */
-        val accountKnown: Boolean = true,
-        /**
-         * Whether the capture is paused by hand, which no run can survive.
-         *
-         * pause() refuses while a run is live, so the only way into this state is to pause and then press start -
-         * and then no frame arrives until he puts it back, so the dead man ends the run five seconds later with
-         * «مفيش صور من 5 ثواني»: the sentence names the symptom and hides the app's own pause. The pause does not
-         * lift by itself, so this gate refuses the press and names the switch that does. Defaults keep the older
-         * callers starting.
-         */
-        val capturePaused: Boolean = false
+        val accountKnown: Boolean = true
     )
+
+    /**
+     * The sentence a start gets when the capture is paused by hand, or null when it is not.
+     *
+     * A paused capture is a running one - CaptureService.pause() refuses unless a session is live - so the start
+     * button's first branch is «إيقاف» and a gate there could never be drawn. The doors that really can start a run
+     * on a paused capture are the row and mode starts, and every one of them passes through startGates, so the
+     * refusal lives there: a run begun on this state sees no frame at all and dies five seconds later on the dead man
+     * with a sentence about the camera, on a state this app set itself.
+     */
+    const val PAUSED_START_LINE = "الالتقاط موقوف — رجّعه من مفتاح «تسجيل الصور»"
+
+    fun pausedStartLine(paused: Boolean): String? = if (paused) PAUSED_START_LINE else null
 
     /** One row, as the teach press sees it: what it has, and whether the queue drops it. */
     data class TeachRow(
@@ -314,11 +315,6 @@ object Gates {
         // none of them open. The overlay one is the common case - the press that declines the bubble
         // spends it - and under that line the press walked past the rows gate and started a session with
         // nothing to play, which is the dead session the rows gate exists to stop.
-        // A run started on a paused capture can never see a frame, so this refuses rather than letting one begin and
-        // die blaming the camera. Asked after every gate that refuses on its own account, and before the two warnings
-        // that let the press through - the same place the order rule puts every refusal.
-        state.capturePaused ->
-            StartButton("ابدأ", "الالتقاط موقوف — رجّعه من مفتاح «تسجيل الصور»", Opens.PAUSED)
         !state.overlay ->
             StartButton("ابدأ", "الفقاعة مش هتظهر، والإيقاف من الإشعار", Opens.START)
         // Durability, not capability: the run plays without it, and what is lost is the guarantee

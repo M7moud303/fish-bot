@@ -83,6 +83,15 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         askForAccessibility()
         return false
     }
+    // A capture he paused by hand gives a run no frame at all: it dies five seconds later on the dead man, with a
+    // sentence about the camera, on a state this app set itself. The switch that undoes it is on home, so the press is
+    // refused with the sentence that names it - here, in the funnel every start goes through, and not in the button:
+    // a paused capture is a running one (CaptureService.pause refuses otherwise), so the button's first branch is
+    // «إيقاف» and a pause gate there can never be drawn.
+    Gates.pausedStartLine(com.fishbot.capture.CaptureService.paused)?.let { line ->
+        Say.refuse(this, line)
+        return false
+    }
     // The bubble is one of two stop controls, and the other one does not need this permission: the
     // run's own notification carries an ACTION_STOP, and the session cannot start at all without
     // notifications (the gate below). So a missing overlay costs him the thumb control, not the run -
