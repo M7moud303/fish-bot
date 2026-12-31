@@ -1103,12 +1103,18 @@ class BubbleService : Service() {
      */
     private fun clamp(p: WindowManager.LayoutParams) {
         val width = resources.displayMetrics.widthPixels
-        val height = resources.displayMetrics.heightPixels
-        val topLimit = max(dp(24), (height * 0.12f).toInt())
-        val bottomLimit = height - p.height - dp(56)
         p.x = max(0, min(p.x, width - p.width))
-        p.y = max(topLimit, min(p.y, max(topLimit, bottomLimit)))
+        val top = topLimit()
+        p.y = max(top, min(p.y, max(top, bottomLimit(p.height))))
     }
+
+    /** The highest the bubble's top edge may sit: below the status bar and anything drawn across the top. */
+    private fun topLimit(): Int =
+        max(dp(24), (resources.displayMetrics.heightPixels * 0.12f).toInt())
+
+    /** The lowest its top edge may sit, with the navigation bar's height left clear. */
+    private fun bottomLimit(height: Int): Int =
+        resources.displayMetrics.heightPixels - height - dp(56)
 
     /**
      * Gets the bubble out of the way of a press, and says whether it had to move.
@@ -1123,11 +1129,20 @@ class BubbleService : Service() {
         val p = bubbleParams ?: return false
         val metrics = resources.displayMetrics
         val now = Rect(p.x, p.y, p.x + p.width, p.y + p.height)
-        val move = bubbleClearOf(now, target, metrics.widthPixels, metrics.heightPixels, dp(4))
-            ?: return false
+        // The safe area is part of the answer and not a correction applied after it: a move the top band
+        // raises back onto the press is not a move, and answering "moved" for it sent the press into the
+        // bubble. See bubbleNudge.
+        val move = bubbleNudge(
+            now,
+            target,
+            metrics.widthPixels,
+            metrics.heightPixels,
+            dp(4),
+            topLimit(),
+            bottomLimit(p.height)
+        ) ?: return false
         p.x = move.x
         p.y = move.y
-        clamp(p)
         runCatching { windowManager?.updateViewLayout(view, p) }
         publishGeometry()
         return true
@@ -1404,12 +1419,7 @@ internal fun bubbleClearOf(
     screenH: Int,
     margin: Int = 0
 ): Point? {
-    // Written out rather than Rect.intersects: a tap is a zero-width box, and Rect.intersects answers
-    // false for any empty rect - so the one case this exists for, a tap on the bubble, would have been
-    // reported clear and left where it was.
-    val overlaps = target.left <= bubble.right && target.right >= bubble.left &&
-        target.top <= bubble.bottom && target.bottom >= bubble.top
-    if (!overlaps) return null
+    if (!boxesOverlap(bubble, target)) return null
     val w = bubble.width()
     val h = bubble.height()
     val moves = ArrayList<IntArray>(4)
@@ -1438,6 +1448,48 @@ internal fun bubbleClearOf(
         downRoom -> Point(bubble.left, (screenH - h).coerceAtLeast(0))
         else -> Point(0, bubble.top)
     }
+}
+
+/**
+ * Whether a press box and a window box meet at all.
+ *
+ * Written out rather than Rect.intersects: a tap is a zero-width box, and Rect.intersects answers false
+ * for any empty rect - so the one case this exists for, a tap on the bubble, would have been reported
+ * clear and left where it was. One rule, because two callers ask it now: where the bubble may move to,
+ * and whether the place it ends up in is still the press.
+ */
+internal fun boxesOverlap(a: Rect, b: Rect): Boolean =
+    b.left <= a.right && b.right >= a.left && b.top <= a.bottom && b.bottom >= a.top
+
+/**
+ * Where the bubble goes for a press, after the safe area has had its say.
+ *
+ * [bubbleClearOf] answers for a bubble that may sit anywhere on the screen. The real window may not:
+ * the bubble is kept out of the top band and off the bottom, and a move upward that cleared the press is
+ * raised straight back onto it when the band is nearer than the press is. That position is not a move.
+ *
+ * The tap path takes a move as "the way is clear now": it drops the overlay refusal, waits for the window
+ * to land and sends the press. A press at a point the bubble is sitting on goes into the bubble - which
+ * reads it as a tap and opens the panel, and the dim behind the panel then eats every later tap of the
+ * run. Null is the honest answer there, and the press is refused instead of being fed to our own window.
+ *
+ * Pure, so the safe area can be checked without a window or a screen.
+ */
+internal fun bubbleNudge(
+    bubble: Rect,
+    target: Rect,
+    screenW: Int,
+    screenH: Int,
+    margin: Int,
+    topLimit: Int,
+    bottomLimit: Int
+): Point? {
+    val move = bubbleClearOf(bubble, target, screenW, screenH, margin) ?: return null
+    val x = move.x.coerceIn(0, (screenW - bubble.width()).coerceAtLeast(0))
+    val top = max(topLimit, min(move.y, max(topLimit, bottomLimit)))
+    val landed = Rect(x, top, x + bubble.width(), top + bubble.height())
+    if (boxesOverlap(landed, target)) return null
+    return Point(x, top)
 }
 
 /**
