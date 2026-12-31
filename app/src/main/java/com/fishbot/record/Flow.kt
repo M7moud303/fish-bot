@@ -93,6 +93,15 @@ data class FlowStep(
      */
     val waitMs: Long = 0L,
     /**
+     * The base [waitMs] is measured on, or empty when it was learned before the base moved.
+     *
+     * "tap" is written by [com.fishbot.store.WaitRebase] on every step it moves onto the budget clock, and it is the
+     * only record of that move: the rebased numbers cannot be told apart from numbers learned on the new base, so
+     * without a marker a second pass would add the pause twice - and a flag in prefs cannot say which rows, which
+     * account or which backup it covered.
+     */
+    val waitBase: String = "",
+    /**
      * A timeout he set by hand, or 0 when the step's own is the one in force.
      *
      * Separate from [timeoutMs] on purpose: the taught value is derived from the wait he left before

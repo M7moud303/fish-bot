@@ -14,13 +14,24 @@ import com.fishbot.learn.WaitBudget
  * The rebase adds the pause back. It cannot do that alone - the window a learned wait is clamped into carries the
  * pause too, or the cap would put the number straight back where it was - which is why the two landed together.
  *
- * Once, and behind one flag: the numbers it writes are indistinguishable from numbers learned on the new base, so a
- * second pass would add the pause twice.
+ * The marker lives on the row, not in a flag. The numbers it writes are indistinguishable from numbers learned on the
+ * new base, so something has to say which steps it has already moved: a pref flag says "a pass ran" and nothing about
+ * which rows, which account or which backup it covered, so it made an interrupted walk double the pause on the rows it
+ * had reached, skipped every account that was not active on the first launch, and ignored a restored backup either way.
+ * [MARK] on the step is the record, so the walk can be repeated, resumed and run per account.
  */
 object WaitRebase {
 
-    private const val PREFS = "wait_rebase"
-    private const val KEY_DONE = "tap_base_done"
+    /** The base a step's learned wait is on once this pass has moved it. */
+    internal const val MARK = "tap"
+
+    /**
+     * Accounts walked in this process.
+     *
+     * The marker is what makes a second launch safe; this only keeps the walk off the common path inside one launch,
+     * where [EventRows.list] is called on every page. Per account, because the rows are.
+     */
+    private val walked = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /** A pass in flight, so the walk below cannot re-enter through EventRows.list and rebase twice. */
     @Volatile
@@ -39,41 +50,47 @@ object WaitRebase {
     }
 
     /**
-     * Whether this step still needs the pass: a learned wait, a recorded pause, and a pass that has not run.
+     * Whether this step still needs the pass: a learned wait, a recorded pause, and no marker saying it is on the
+     * base the run uses now.
      *
      * The pause is the whole difference between the two bases, so a step taught with none is already correct and is
-     * left exactly as it is.
+     * left exactly as it is. A step this pass already wrote is skipped: the numbers cannot say which base they are on,
+     * and the marker is the only thing that can.
      */
-    fun needsRebase(done: Boolean, waitMs: Long, waitedMs: Int): Boolean =
-        !done && waitMs > 0L && waitedMs > 0
+    fun needsRebase(waitBase: String, waitMs: Long, waitedMs: Int): Boolean =
+        waitBase != MARK && waitMs > 0L && waitedMs > 0
 
-    /** Runs the pass once, off the main thread. Called beside the step library's own pass. */
-    fun ensureRebased(context: Context) {
+    /** Runs the pass for one account, off the main thread. Called beside the step library's own pass. */
+    fun ensureRebased(context: Context, accountId: String) {
         if (running) return
+        if (!walked.add(accountId)) return
         val app = context.applicationContext
-        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_DONE, false)) return
         running = true
         Thread {
             var moved = 0
             try {
-                for (row in EventRows.list(app)) {
+                for (row in EventRows.list(app, accountId)) {
                     for ((kind, steps) in listOf("path" to row.path, "play" to row.play)) {
                         for (step in steps) {
-                            if (!needsRebase(done = false, waitMs = step.waitMs, waitedMs = step.waitedMs)) continue
+                            if (!needsRebase(step.waitBase, step.waitMs, step.waitedMs)) continue
                             val next = rebased(step.waitMs, step.waitedMs, step.timeoutMs)
-                            if (next == step.waitMs) continue
-                            if (EventRows.setStepWait(app, row.id, kind, step.id, next)) moved++
+                            // Marked even when the number does not move: it is already inside the window on the tap
+                            // base, and leaving it unmarked would put it back in this walk on every launch.
+                            if (EventRows.setStepWait(app, row.id, kind, step.id, next, accountId, tapBase = true)) {
+                                if (next != step.waitMs) moved++
+                            }
                         }
                     }
                 }
-                prefs.edit().putBoolean(KEY_DONE, true).commit()
                 if (moved > 0) {
                     com.fishbot.safety.SafetyLog.write(app, "waits: rebased $moved steps onto the tap base")
                 }
             } catch (e: Throwable) {
-                // A failed pass leaves every row as it was and the flag unset, so the next launch tries again.
-                com.fishbot.safety.SafetyLog.write(app, "wait rebase failed: ${e.message}")
+                // Not atomic, and it does not need to be: each row is written on its own and marked as it is written,
+                // so a throw or a kill leaves the rows this pass reached moved and marked, and the rest untouched. The
+                // next launch skips the marked ones and carries on - instead of adding the pause to them a second time,
+                // which is what a single flag for the whole phone did.
+                com.fishbot.safety.SafetyLog.write(app, "wait rebase stopped: ${e.message}")
             } finally {
                 running = false
             }

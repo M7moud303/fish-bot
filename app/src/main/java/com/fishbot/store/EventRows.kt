@@ -402,7 +402,7 @@ object EventRows {
         runCatching { StepLibrary.ensureMigrated(context) }
         // And the waits learned on the old ledger base, moved onto the one the run measures on now. Once, behind its
         // own flag, and on the same worker: it rewrites numbers on his phone, so it never runs in the way of a draw.
-        runCatching { WaitRebase.ensureRebased(context) }
+        runCatching { WaitRebase.ensureRebased(context, accountId) }
         val dir = dir(context, accountId)
         // A missing account folder is not an empty list. Rows land in the shared folder now, and
         // returning here meant that on a device where the account's own window folder does not
@@ -1250,7 +1250,14 @@ object EventRows {
         kind: String,
         stepId: String,
         waitMs: Long,
-        accountId: String = AccountStore.active(context)
+        accountId: String = AccountStore.active(context),
+        /**
+         * True when this write also records that the number is on the base the run measures on now.
+         *
+         * The rebase pass is the only caller that passes it, and the marker is what makes that pass safe to repeat:
+         * a row it wrote is skipped next time, a row it never reached is not.
+         */
+        tapBase: Boolean = false
     ): Boolean {
         val file = rowFile(context, rowId, accountId)
         if (!file.isFile) return false
@@ -1260,6 +1267,7 @@ object EventRows {
                 val o = side.optJSONObject(i) ?: continue
                 if (o.optString("id") != stepId) continue
                 if (waitMs > 0L) o.put("waitMs", waitMs) else o.remove("waitMs")
+                if (tapBase) o.put("waitBase", com.fishbot.store.WaitRebase.MARK)
                 doc.put("updatedAt", System.currentTimeMillis())
                 return@change
             }
@@ -2362,6 +2370,9 @@ object EventRows {
         // recorder and never read back here: the only reader loaded a profile rather than the row, so
         // every row step waited its taught timeout however well it had done.
         waitMs = o.optLong("waitMs", 0L).takeIf { it > 0L } ?: 0L,
+        // The base that wait is on, so the rebase pass knows which steps it has already moved. Absent is a step
+        // learned before the base moved, which is exactly the step the pass is for.
+        waitBase = o.optString("waitBase", ""),
         // A timeout he set by hand, or 0 for the taught one. Absent is the taught one: a row written
         // before this existed has no override and must not read as one.
         // Kept as its own value too, so a page can say which of the two is in force.

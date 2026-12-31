@@ -29,13 +29,17 @@ class WaitRebaseTest {
     }
 
     @Test
-    fun thePassRunsOnce() {
+    fun aStepThePassWroteIsNotWalkedAgain() {
         // The numbers it writes are indistinguishable from numbers learned on the new base, so a second pass would add
-        // the pause twice. The flag is the guard, and this is the answer the guard gives.
-        assertTrue(WaitRebase.needsRebase(done = false, waitMs = 21_000L, waitedMs = 6_000))
-        assertFalse("a second launch must not rebase again", WaitRebase.needsRebase(done = true, waitMs = 21_000L, waitedMs = 6_000))
-        // And a step with nothing to rebase is not walked at all.
-        assertFalse(WaitRebase.needsRebase(done = false, waitMs = 0L, waitedMs = 6_000))
-        assertFalse(WaitRebase.needsRebase(done = false, waitMs = 21_000L, waitedMs = 0))
+        // the pause twice. The marker on the row is the guard, and this is the answer the guard gives - so a walk
+        // interrupted after one row, a second account and a restored backup each get the pass exactly once.
+        assertTrue(WaitRebase.needsRebase(waitBase = "", waitMs = 21_000L, waitedMs = 6_000))
+        assertFalse(
+            "a row this pass already wrote must not be rebased again",
+            WaitRebase.needsRebase(waitBase = WaitRebase.MARK, waitMs = 21_000L, waitedMs = 6_000)
+        )
+        // A marker on a step with nothing to rebase changes nothing either way.
+        assertFalse(WaitRebase.needsRebase(waitBase = "", waitMs = 0L, waitedMs = 6_000))
+        assertFalse(WaitRebase.needsRebase(waitBase = "", waitMs = 21_000L, waitedMs = 0))
     }
 }
