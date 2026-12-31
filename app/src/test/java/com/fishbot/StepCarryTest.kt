@@ -1,0 +1,43 @@
+package com.fishbot
+
+import com.fishbot.record.StepCarry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * What a re-teach keeps, and what it must not.
+ *
+ * The two writers kept their own lists and they drifted: the row's said four keys and the mode's said nine, so a
+ * re-taught row lost «بتتكرر» and the wait a run had earned - the two the recording cannot state and the page and the
+ * run are the only writers of. One list now, and this holds both halves of the rule: the settings travel, the
+ * measurements of the picture that was just replaced do not.
+ */
+class StepCarryTest {
+
+    @Test
+    fun theSettingsAndTheLearningTravel() {
+        val keys = StepCarry.KEYS.toSet()
+        // The four the row always carried.
+        assertTrue(keys.containsAll(listOf("fallback", "seen", "record", "timeoutOverrideMs")))
+        // The five it did not, and could not get any other way.
+        assertTrue(
+            "the page's repeat answer and the run's earned wait are carried only here",
+            keys.containsAll(listOf("threshold", "repeatChosen", "waitMs", "effect", "effectDefault"))
+        )
+    }
+
+    @Test
+    fun nothingMeasuredOnTheOldPictureIsCarried() {
+        val carried = StepCarry.KEYS.toSet()
+        for (key in StepCarry.measured) {
+            assertTrue("$key is measured again from the new picture and must not be carried", !carried.contains(key))
+        }
+    }
+
+    @Test
+    fun oneListHasNoDuplicates() {
+        // A duplicate would copy the same key twice and hide that one of the two sides stopped being written.
+        assertEquals(StepCarry.KEYS.size, StepCarry.KEYS.toSet().size)
+    }
+}

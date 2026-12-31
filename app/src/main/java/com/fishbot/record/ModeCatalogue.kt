@@ -386,10 +386,9 @@ object ModeCatalogue {
      * without this a mode he configured forgot every one of them the moment he recorded it again -
      * "I set it and it forgot".
      */
-    private val CARRIED = listOf(
-        "fallback", "seen", "record", "timeoutOverrideMs",
-        "threshold", "repeatChosen", "waitMs", "effect", "effectDefault"
-    )
+    // One list for both writers, so the row and a mode cannot drift apart again: this one said nine and the row's
+    // said four. See StepCarry.KEYS.
+    private val CARRIED = StepCarry.KEYS
     const val KIND_PLAY = "play"
 
     fun modes(context: Context): List<GameMode> {

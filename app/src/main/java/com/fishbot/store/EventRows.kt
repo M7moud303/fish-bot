@@ -378,8 +378,10 @@ object EventRows {
      * is measured again from the new picture, and the old answer would be a claim about a picture
      * that no longer exists.
      */
-    private val CARRIED_KEYS =
-        listOf("fallback", "seen", "record", "timeoutOverrideMs")
+    // The list itself lives in StepCarry, beside the mode writer's copy of it: two lists of "what a re-teach keeps"
+    // drifted apart, and the row's said four where the mode's said nine - with repeatChosen and waitMs, the two the
+    // page and the run write and the recording cannot state, missing from the row's. See StepCarry.KEYS.
+    private val CARRIED_KEYS = StepCarry.KEYS
 
     /**
      * The field that names the control a step presses, beside the id that names its position.
