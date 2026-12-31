@@ -709,7 +709,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // read is happening, instead of telling him his events are gone.
         if (events == null) {
             root.addView(sectionHeader("الأحداث"))
-            root.addView(sub("بحمّل الأحداث…"))
+            root.addView(sub(com.fishbot.ui.Rows.loadingText("الأحداث")))
             return
         }
         root.addView(sectionHeader("الأحداث (${events.size})"))
@@ -985,7 +985,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         hubSweepCard()?.let { root.addView(it) }
         if (!rowsLoaded) {
             ensureRows(rowsAccountId) { render() }
-            root.addView(sub("بحمّل الصور…"))
+            root.addView(sub(com.fishbot.ui.Rows.loadingText("الصور")))
             return
         }
         val rows = rowsInHand
@@ -1348,7 +1348,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // is a different state, so it says so instead of drawing an empty list he might act on.
         if (!rowsLoaded) {
             ensureRows(accountId) { render() }
-            root.addView(sub("بحمّل الصفوف…"))
+            // «الصفوف» was the same list under a second name: the object is the events.
+            root.addView(sub(com.fishbot.ui.Rows.loadingText("الأحداث")))
             return
         }
         // Kept for the dialog callbacks on this page: they answer a name question synchronously, and a
@@ -2129,7 +2130,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // list made the same split for the same reason.
         val events = eventsOf(accountId)
         if (events == null) {
-            root.addView(title("بحمّل الحدث…"))
+            root.addView(title(com.fishbot.ui.Rows.loadingText("الحدث")))
             return
         }
         val event = events.firstOrNull { it.optString("id") == eventId }

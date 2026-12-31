@@ -54,6 +54,41 @@ object Rows {
         }
     }
 
+    /**
+     * The line a page says when the object it draws has nothing in it yet.
+     *
+     * One builder, because these were written by hand on every page and drifted: the same sentence about an
+     * empty list was «muted» on one page and a raw 0xFF7E7E86 on another, and the raw one was not a token at
+     * all. Colour is `secondary` everywhere - a line about an absence is not a label - and it is clickable only
+     * where the press is the fix, so a line that just explains something is not a target that does nothing.
+     */
+    fun emptyLine(context: Context, text: String, onClick: (() -> Unit)? = null): TextView =
+        TextView(context).apply {
+            this.text = text
+            setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+            IosTypography.apply(this, Style.CAPTION)
+            setPadding((4 * context.resources.displayMetrics.density).toInt(),
+                (10 * context.resources.displayMetrics.density).toInt(),
+                (4 * context.resources.displayMetrics.density).toInt(),
+                (2 * context.resources.displayMetrics.density).toInt())
+            if (onClick != null) {
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onClick() }
+            }
+        }
+
+    /**
+     * The sentence a page says while it is still reading: the object's own name, in one place.
+     *
+     * The tree called the same list «الأحداث» on one page and «الصفوف» on another, so the same wait read as two
+     * different waits. The name is the object's, not the page's.
+     */
+    fun loadingText(name: String): String = "بحمّل $name…"
+
+    /** [loadingText] as the line itself, for a page that has no builder of its own. */
+    fun loadingLine(context: Context, name: String): TextView = emptyLine(context, loadingText(name))
+
     /** The label column: a title, and a line under it when there is one. */
     fun labels(context: Context, title: String, subtitle: String?): LinearLayout =
         LinearLayout(context).apply {

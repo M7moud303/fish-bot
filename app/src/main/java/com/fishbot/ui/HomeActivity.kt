@@ -641,12 +641,9 @@ class HomeActivity : Activity(), PageHost {
         // away. Home is the one screen that never got the loading line the events page has, and its
         // button is the one that lies.
         if (!rowsLoaded) {
-            root.addView(TextView(this).apply {
-                text = "بحمّل الأحداث…"
-                setTextColor(getColor(dev.glasskit.R.color.secondary))
-                IosTypography.apply(this, Style.CAPTION)
-                setPadding(dp(4), dp(10), dp(4), dp(2))
-            })
+            // The one loading builder, and the object's own name: this line was written by hand here while the
+            // events page wrote its own.
+            root.addView(com.fishbot.ui.Rows.loadingLine(this, "الأحداث"))
             renderStatus()
             syncBackCallback()
             return
@@ -3276,12 +3273,8 @@ class HomeActivity : Activity(), PageHost {
         // No section label: the band's title already carries the word and the count, and printing
         // it twice four lines apart was the one thing he circled on this page.
         if (rows.isEmpty()) {
-            column.addView(TextView(this).apply {
-                text = "لسه مفيش أحداث — سجّل أول حدث من الزرار تحت"
-                setTextColor(getColor(dev.glasskit.R.color.muted))
-                IosTypography.apply(this, Style.CAPTION)
-                setPadding(dp(4), dp(8), dp(4), 0)
-            })
+            // Not clickable: the fix is the pill below, not this line.
+            column.addView(com.fishbot.ui.Rows.emptyLine(this, "لسه مفيش أحداث — سجّل أول حدث من الزرار تحت"))
         }
         // The one card this list draws, chosen from the data: the newest candidate any row holds. The card
         // used to be drawn only for the row he had pressed in home's box, and nothing wrote that id from a
@@ -3943,7 +3936,8 @@ class HomeActivity : Activity(), PageHost {
         if (rows.isEmpty()) {
             list.addView(TextView(this).apply {
                 text = "لسه مفيش أحداث — دوس هنا وسجّل أول حدث"
-                setTextColor(0xFF7E7E86.toInt())
+                // The raw 0xFF7E7E86 is gone: an empty line is `secondary` like every other one.
+                setTextColor(getColor(dev.glasskit.R.color.secondary))
                 IosTypography.apply(this, Style.CAPTION)
                 gravity = Gravity.END
                 setPadding(dp(4), dp(20), dp(4), 0)
@@ -4057,7 +4051,7 @@ class HomeActivity : Activity(), PageHost {
                         interruptedStep = row.interruptedStep,
                         stamp = stampOf
                     ).short
-                    setTextColor(0xFF7E7E86.toInt())
+                    setTextColor(getColor(dev.glasskit.R.color.secondary))
                     IosTypography.apply(this, IosTypography.Style.CAPTION)
                     gravity = Gravity.END
                     setPadding(0, dp(2), 0, 0)
