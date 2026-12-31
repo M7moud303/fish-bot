@@ -5228,8 +5228,12 @@ class HomeActivity : Activity(), PageHost {
             // cannot take pictures. All three read to him as a teach that started.
             if (verdict != com.fishbot.record.TeachStartVerdict.Verdict.STARTED) {
                 when (verdict) {
+                    // The same rule as the branch below it: a teach that is running is stopped from the bubble
+                    // when the bubble is on, and from the notification when it is not. This line named the bubble
+                    // to a phone that may have none - a fresh install - which is the drift `stopPhrase` exists to
+                    // end, and the sibling branch already reads it.
                     com.fishbot.record.TeachStartVerdict.Verdict.RUNNING ->
-                        Say.refuse(this, "فيه تعليم شغال بالفعل — اقفله من الفقاعة الأول")
+                        Say.refuse(this, "فيه تعليم شغال بالفعل — $stopPhrase الأول")
                     com.fishbot.record.TeachStartVerdict.Verdict.RUN_LIVE ->
                         Say.refuse(this, "فيه تشغيل شغال دلوقتي — $stopPhrase الأول وبعدين علّم")
                     com.fishbot.record.TeachStartVerdict.Verdict.WAITING_FOR_CONSENT ->
