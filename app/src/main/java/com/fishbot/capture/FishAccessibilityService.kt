@@ -424,13 +424,14 @@ class FishAccessibilityService : AccessibilityService() {
                     val learned = runCatching {
                         com.fishbot.record.AutoRecord.learnedGamePackage(this)
                     }.getOrDefault("")
-                    RecordDiag.lastRefusal =
+                    RecordDiag.refusal(
                         if (learned.isNotBlank() && pressed != null && pressed != learned) {
                             "دوسة بره اللعبة — المتعلّم إن اللعبة $learned، وانت دوست في $pressed. " +
                                 "افتح «اللي البوت شايفه على الشاشة» واعتمد اللي قدامك كلعبة"
                         } else {
                             "دوسة بره اللعبة — مش هتتسجل كخطوة"
                         }
+                    )
                     LiveStatus.onRefusal(RecordDiag.lastRefusal)
                     SafetyLog.write(this, "click refused: not in the game")
                     // And nothing is learned here, which is the whole point of this branch. A press in
@@ -451,7 +452,7 @@ class FishAccessibilityService : AccessibilityService() {
                     // he taught correctly. TapGate.overlayRefusal is the same answer the press path
                     // already uses for exactly this fact, and the refusal is recorded so a dropped
                     // teach press is visible rather than silent.
-                    RecordDiag.lastRefusal = "دوسة على البانل — مش هتتسجل كخطوة"
+                    RecordDiag.refusal("دوسة على البانل — مش هتتسجل كخطوة")
                     LiveStatus.onRefusal(RecordDiag.lastRefusal)
                     SafetyLog.write(this, "click refused: our own overlay")
                 } else if (!bounds.isEmpty) {
@@ -501,7 +502,7 @@ class FishAccessibilityService : AccessibilityService() {
                 // or the system dialog comes up, and the tap that dismissed it was recorded as a step with
                 // its own picture - a row taught with a Google banner in it, four steps that were never
                 // the game. Said, not swallowed: the reason is on the page he reads.
-                RecordDiag.lastRefusal = "دوسة بره اللعبة — مش هتتسجل كخطوة"
+                RecordDiag.refusal("دوسة بره اللعبة — مش هتتسجل كخطوة")
                 LiveStatus.onRefusal(RecordDiag.lastRefusal)
                 SafetyLog.write(this, "tap refused: not in the game")
                 return
@@ -517,12 +518,12 @@ class FishAccessibilityService : AccessibilityService() {
                 // A mechanism line as well: the teach press that landed, not a fault.
                 AppLog.write(this, AppLog.Lens.MECHANISM, "tap from screen change at ${result.x},${result.y}")
             } else {
-                RecordDiag.lastRefusal = result.note
+                RecordDiag.refusal(result.note)
                 LiveStatus.onRefusal(result.note)
                 SafetyLog.write(this, "no step from touch: ${result.note}")
             }
         } catch (t: Throwable) {
-            RecordDiag.lastRefusal = "diff failed"
+            RecordDiag.refusal("diff failed")
             SafetyLog.write(this, "diff failed: ${t.javaClass.simpleName}")
         } finally {
             before.recycle()

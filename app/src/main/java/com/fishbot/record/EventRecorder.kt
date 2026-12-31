@@ -605,7 +605,7 @@ object EventRecorder {
         if (TapGate.runActive) {
             if (!runPressSaid) {
                 runPressSaid = true
-                RecordDiag.lastRefusal = RUN_PRESS_LINE
+                RecordDiag.refusal(RUN_PRESS_LINE)
                 LiveStatus.onRefusal(RUN_PRESS_LINE)
             }
             return
@@ -616,7 +616,7 @@ object EventRecorder {
         // cutting a step whose picture is our own panel. That step can never match, and on playback it
         // benches a row he taught correctly. Here, a third caller added later cannot skip it either.
         if (TapGate.overlayRefusal(x, y) != null) {
-            RecordDiag.lastRefusal = PANEL_PRESS_LINE
+            RecordDiag.refusal(PANEL_PRESS_LINE)
             LiveStatus.onRefusal(PANEL_PRESS_LINE)
             return
         }
