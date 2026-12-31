@@ -254,13 +254,20 @@ class EventDetailPage(
 
     /** The press that teaches how this row plays, on the page he already reaches by tapping it. */
     private fun teachPlayBlock(): LinearLayout {
+        // One object, not a card holding a pill: the card was already the action, and the pill inside it was a
+        // second press shape for the same press. The whole row is the press now, in the material every other row on
+        // this page wears, and the bold gold words are what says it is one.
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = Surface.card(activity)
+            background = Surface.row(activity)
             setPadding(dp(16), dp(8), dp(16), dp(8))
+            minimumHeight = dp(Rows.HEIGHT_DP)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { startPlayTeach() }
         }
         box.addView(TextView(activity).apply {
             text = if (row.play.isEmpty())
@@ -275,15 +282,9 @@ class EventDetailPage(
             setTextColor(0xFFE8D48A.toInt())
             IosTypography.apply(this, IosTypography.Style.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
-            background = Surface.button(activity)
-            gravity = Gravity.CENTER
-            setPadding(dp(Surface.ButtonSpec.SIDE_DP), 0, dp(Surface.ButtonSpec.SIDE_DP), 0)
-            isClickable = true
-            isFocusable = true
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(Surface.ButtonSpec.HEIGHT_DP)
-            ).apply { topMargin = dp(Rows.GAP_DP) }
-            setOnClickListener { startPlayTeach() }
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
         })
         return box
     }
@@ -404,13 +405,25 @@ class EventDetailPage(
      * re-teach - which is the whole of what accepting a row means, and what the run path reads.
      */
     private fun benchBlock(): LinearLayout {
+        // The same shape as the teach block: the row is the press, and there is no pill inside it. One press shape
+        // per object, and the object that already carried the action is the one that keeps it.
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = Surface.card(activity)
+            background = Surface.row(activity)
             setPadding(dp(16), dp(8), dp(16), dp(8))
+            minimumHeight = dp(Rows.HEIGHT_DP)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                com.fishbot.store.EventStore.clearBench(activity, row.id)
+                say("شيلت الوقفة — جرّبه تاني")
+                // Rebuilt from the row as it is now, so this block and the pill below it both stop
+                // saying «موقوف» instead of leaving a press he cannot tell landed.
+                onChanged()
+            }
         }
         box.addView(TextView(activity).apply {
             text = "موقوف — فشل " + Counts.times(com.fishbot.store.EventStore.FAILS_TO_BENCH) +
@@ -423,21 +436,9 @@ class EventDetailPage(
             setTextColor(0xFFE8D48A.toInt())
             IosTypography.apply(this, IosTypography.Style.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
-            background = Surface.button(activity)
-            gravity = Gravity.CENTER
-            setPadding(dp(Surface.ButtonSpec.SIDE_DP), 0, dp(Surface.ButtonSpec.SIDE_DP), 0)
-            isClickable = true
-            isFocusable = true
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(Surface.ButtonSpec.HEIGHT_DP)
-            ).apply { topMargin = dp(Rows.GAP_DP) }
-            setOnClickListener {
-                com.fishbot.store.EventStore.clearBench(activity, row.id)
-                say("شيلت الوقفة — جرّبه تاني")
-                // Rebuilt from the row as it is now, so this block and the pill below it both stop
-                // saying «موقوف» instead of leaving a press he cannot tell landed.
-                onChanged()
-            }
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
         })
         return box
     }
