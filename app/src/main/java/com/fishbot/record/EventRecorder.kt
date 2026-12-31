@@ -890,6 +890,19 @@ object EventRecorder {
                     lastTs = tap.ts
                     continue
                 }
+                // The one number the step's verdict is judged on: the near pair when it was measured, the wide
+                // one otherwise. The flag and the sentence read it together now - the flag came from the near
+                // share and the sentence from the wide one, and more time between two pictures can only change
+                // more pixels, so the wide share is never the higher of the two: every step whose shares straddle
+                // the bar got «خطوة هشة» on the page and pressed on its first look in a run. The sentence exists to
+                // send him back to a bad teach, and it was being said about good ones.
+                val judged = if (anchor == null) {
+                    0f
+                } else if (anchor.stableNear >= 0f) {
+                    anchor.stableNear
+                } else {
+                    anchor.stable
+                }
                 steps.add(
                     Step(
                         id = "step-${index++}",
@@ -928,9 +941,7 @@ object EventRecorder {
                         // The near pair, not the wide one: a fragile step waits for an agreeing look before
                         // it presses, and that rule was tuned on a pair one frame apart. The wide share is the
                         // sentence on the page and nothing else.
-                        fragile = anchor == null || AnchorReading.fragile(
-                            if (anchor.stableNear >= 0f) anchor.stableNear else anchor.stable, STABLE_MIN
-                        ),
+                        fragile = anchor == null || AnchorReading.fragile(judged, STABLE_MIN),
                         anchorNote = when {
                             // Our own window was in the crop: the picture was refused, and the step
                             // says which window it was, because the two are moved away differently.
@@ -940,7 +951,9 @@ object EventRecorder {
                             )
                             anchor == null -> "مفيش صورة للخطوة"
                             else -> AnchorReading.note(
-                                anchor.stable, STABLE_MIN, weakProof = weakProof, presses = tap.presses,
+                                // The same share the flag above is judged on, not the wide one: the page's
+                                // «خطوة هشة» and the run's hold must be one verdict about one number.
+                                judged, STABLE_MIN, weakProof = weakProof, presses = tap.presses,
                                 unmeasured = anchor.unmeasured
                             )
                         }
