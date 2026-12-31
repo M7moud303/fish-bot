@@ -102,8 +102,11 @@ object RunLine {
 
     private fun sameDay(a: Long, b: Long, dayStart: Long?): Boolean {
         // The boundary first: it is the answer every other surface in the app gives. It is only used when it was
-        // computed from a clock at or after it, so "at or after the boundary" is the same day as b.
-        if (dayStart != null && b >= dayStart) return a >= dayStart
+        // computed from a clock at or after it. The upper bound is the other half, and it is why the calendar test
+        // could not simply be replaced: YEAR and DAY_OF_YEAR were wrong at the boundary but they did exclude other
+        // dates, and the boundary alone excludes only the past - so a stamp in the future kept its hour and dropped
+        // its date, and the report said «النهاردة» about a moment that has not happened.
+        if (dayStart != null && b >= dayStart) return a >= dayStart && a <= b
         val one = Calendar.getInstance().apply { timeInMillis = a }
         val two = Calendar.getInstance().apply { timeInMillis = b }
         return one.get(Calendar.YEAR) == two.get(Calendar.YEAR) &&

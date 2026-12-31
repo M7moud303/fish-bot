@@ -65,6 +65,10 @@ class RunLineTimeTest {
         )
         // With no boundary given, the calendar's day answers, exactly as it did before the hour existed.
         assertEquals("01:00", RunLine.clock(moment, ms("2026-01-02T03:00:00")))
+        // A stamp still to come is not today whatever the boundary says: the boundary alone excluded only the past,
+        // so a future moment kept its hour and dropped its date.
+        val future = RunLine.clock(ms("2026-01-05T03:14:00"), ms("2026-01-02T03:00:00"), ms("2026-01-01T06:00:00"))
+        assertTrue("a future stamp lost its date: " + future, future.contains("/"))
     }
 
     @Test

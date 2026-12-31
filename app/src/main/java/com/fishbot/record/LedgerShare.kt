@@ -213,7 +213,7 @@ object LedgerShare {
             // describes - so the flag is the fallback, not the other way round.
             val unconfirmedRow = status == FlowState.UNCONFIRMED || row.lastRunUnconfirmed
             val lastRun = if (row.lastRunAt > 0L) {
-                if (sameDay(row.lastRunAt, dayStart)) {
+                if (sameDay(row.lastRunAt, dayStart, now)) {
                     // Counted where the run is counted, so the three words always add up to it.
                     runs++
                     if (unconfirmedRow) unconfirmed++
@@ -253,7 +253,7 @@ object LedgerShare {
             // The marks the header counts, on the line that owns them. Only for a run that is today's,
             // which is the set the header counts - otherwise the line would mark a run the header never
             // counted, and the two would disagree in the other direction.
-            val runMarks = if (row.lastRunAt > 0L && sameDay(row.lastRunAt, dayStart)) {
+            val runMarks = if (row.lastRunAt > 0L && sameDay(row.lastRunAt, dayStart, now)) {
                 runMarks(
                     done = row.lastRunDone, of = of, skipped = row.lastRunSkipped,
                     tries = row.lastRunTries, unconfirmed = unconfirmedRow,
@@ -1373,13 +1373,19 @@ object LedgerShare {
     }
 
     /**
-     * Whether a moment is in the day this file is about: the boundary its header names, not the calendar's midnight.
+     * Whether a moment is in the day this file is about: at or after the boundary its header names, and not a moment
+     * still to come.
      *
      * The rows said «اشتغل النهاردة» and printed the day's marks by comparing YEAR and DAY_OF_YEAR, so with the hour
      * at 06:00 a run at 02:00 was yesterday for the marks, the budget and the header, and today on the row beneath
      * that header - one file, two answers, on the run he is asking about.
+     *
+     * The upper bound is the other half. The calendar test was wrong at the boundary but it did exclude other dates;
+     * the boundary alone excludes only what is before it, so a stamp in the future - a clock set forward and back, a
+     * row restored from another phone's backup, a corrupt number - counted as today and the file said «اشتغل
+     * النهاردة» about a run that has not happened.
      */
-    private fun sameDay(at: Long, dayStart: Long): Boolean = at >= dayStart
+    private fun sameDay(at: Long, dayStart: Long, now: Long): Boolean = at >= dayStart && at <= now
 
     /** Keeps the newest three day files: a heavy day must not fill the disk with reports. */
     private fun rotate(dir: File, keep: File) {
