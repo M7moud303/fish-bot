@@ -3515,7 +3515,8 @@ class HomeActivity : Activity(), PageHost {
                     "سرعة حفظ الصور",
                     saveRates.map { (ms, label) ->
                         if (ms == current) "$label ✓" else label
-                    }
+                    },
+                    saveRates.indexOfFirst { it.first == current }
                 ) { pick ->
                     val next = saveRates.getOrNull(pick) ?: return@menu
                     if (!CaptureService.setImageSaveInterval(this, next.first)) {
@@ -3539,9 +3540,12 @@ class HomeActivity : Activity(), PageHost {
             ) {
                 val current = com.fishbot.record.FlowPrefs.dayStartHour(this)
                 val hours = (0..23).map { hourLabel(it) }
-                GlassDialog.menu(this, "بداية اليوم", hours.mapIndexed { hour, label ->
-                    if (hour == current) "$label ✓" else label
-                }) { pick ->
+                GlassDialog.menu(
+                    this,
+                    "بداية اليوم",
+                    hours.mapIndexed { hour, label -> if (hour == current) "$label ✓" else label },
+                    current
+                ) { pick ->
                     com.fishbot.record.FlowPrefs.setDayStartHour(this, pick)
                     // The next press has to use the new boundary, not the reading this process already holds.
                     com.fishbot.record.TodaySource.refresh(this)

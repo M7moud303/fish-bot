@@ -19,6 +19,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import com.iosfeel.IosTypography
 import com.iosfeel.IosTypography.Style
@@ -139,11 +140,26 @@ object GlassDialog {
             }
         }
 
-    /** A list of choices. Returns when the dialog is dismissed. */
-    fun menu(context: Context, heading: String, items: List<String>, onPick: (Int) -> Unit) {
+    /**
+     * A list of choices. Returns when the dialog is dismissed.
+     *
+     * [focusIndex] is the item to bring into view when the list is longer than its window: the hour he is on now,
+     * instead of a scroll hunt. -1 leaves the list at the top, and a list short enough to fit does not scroll at all.
+     */
+    fun menu(
+        context: Context,
+        heading: String,
+        items: List<String>,
+        focusIndex: Int = -1,
+        onPick: (Int) -> Unit
+    ) {
         val content = card(context)
         content.addView(title(context, heading))
         lateinit var dialog: Dialog
+        val list = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+        }
         items.forEachIndexed { index, label ->
             val row = Button(context).apply {
                 text = label
@@ -157,7 +173,7 @@ object GlassDialog {
                 stateListAnimator = null
                 setPadding(dp(context, 14), 0, dp(context, 14), 0)
             }
-            content.addView(row, LinearLayout.LayoutParams(
+            list.addView(row, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 50)
             ).apply { topMargin = dp(context, 8) })
             row.setOnClickListener {
@@ -165,12 +181,38 @@ object GlassDialog {
                 onPick(index)
             }
         }
+        // The list scrolls inside a ceiling, the heading and «إلغاء» stay outside it. Centred in a card with no
+        // ceiling, 24 hours was a card taller than the phone: the tree clipped both ends, so the heading, the first
+        // hours and the way out were all off screen with nothing to scroll. A menu of three is unchanged by this.
+        val listHeight = dp(context, 58) * items.size
+        val ceiling = (context.resources.displayMetrics.heightPixels * 0.6f).toInt()
+        val scroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
+            addView(list, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        content.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            if (listHeight <= ceiling) ViewGroup.LayoutParams.WRAP_CONTENT else ceiling
+        ))
         val cancel = button(context, "إلغاء", false)
         content.addView(row(context, cancel), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(context, 14) })
         dialog = show(context, content)
         cancel.setOnClickListener { dialog.dismiss() }
+        if (listHeight > ceiling && items.isNotEmpty()) {
+            // After the first layout, not before: the row's position is only known once the card has measured.
+            val focus = if (focusIndex in items.indices) focusIndex else -1
+            if (focus >= 0) {
+                scroll.post {
+                    val target = list.getChildAt(focus) ?: return@post
+                    // One row of context above the ticked one, so the list reads as a list and not as a jump.
+                    scroll.scrollTo(0, (target.top - dp(context, 58)).coerceAtLeast(0))
+                }
+            }
+        }
     }
 
     /** A single line of text, pre-filled, with the keyboard up. */
