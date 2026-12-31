@@ -1553,10 +1553,10 @@ class CaptureService : Service() {
         // seam ends 1», which is the alarm the double-end fix set out to silence.
         markRunEnd(line)
         closeRunRecord(line)
-        if (summary.isNotEmpty()) {
-            ModeRun.report(line)
-            postStatus()
-        }
+        // The same as the clean finish: a run he stopped is usually a single event too, and the post sat behind
+        // the same summary - so the shade he was looking at when he pressed stop never said why it stopped.
+        ModeRun.report("وقفت: " + line)
+        postStatus()
         // Same as the clean finish: a run he stopped says its line over the game too, because the
         // notification goes with the service.
         sayOverTheGame(
@@ -2650,10 +2650,13 @@ class CaptureService : Service() {
             val why = runner.status.removePrefix("وقفت: ").ifBlank { "خلص" }
             val line = if (summary.isEmpty()) why else why + " · " + summary
             closeRunRecord(line)
-            if (summary.isNotEmpty()) {
-                ModeRun.report(line)
-                postStatus()
-            }
+            // Reported and posted whether the run was a selection or one event. It sat inside `if (summary
+            // .isNotEmpty())`, and summary is empty for a run of one event - so the one line a single-event run
+            // ends with never reached the notification, and stopSelf followed at once, so no later frame posted
+            // it either. The prefix is the mode doors' own: the shade reads «وقفت: …», which is what tells him
+            // the run ended rather than stuck.
+            ModeRun.report("وقفت: " + line)
+            postStatus()
             // Said over the game for every run, not only a selection. The notification does not outlive
             // the service - a foreground notification is removed when the service is destroyed and
             // nothing here calls stopForeground to keep it - so the card's last-run line was the only
@@ -3544,7 +3547,11 @@ class CaptureService : Service() {
      */
     private fun postStatus() {
         val text = try {
-            ModeRun.status.ifBlank { stopLine.ifBlank { "بيلتقط الشاشة" } }
+            // The live line as well as the mode's own: the autopilot path writes flowStatus every frame and never
+            // writes ModeRun.status, so during an autopilot run the shade said «بيلتقط الشاشة» whatever the bot was
+            // doing. The stop line is last: it is kept for a door that closed a run without a sentence, and during
+            // a run it can still hold the previous run's.
+            NotificationLine.of(ModeRun.status, flowStatus, stopLine)
         } catch (e: Throwable) {
             return
         }

@@ -1,0 +1,34 @@
+package com.fishbot
+
+import com.fishbot.record.NotificationLine
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * Which of the three lines the run's notification says.
+ *
+ * Every rung is a valid sentence, so a wrong one reads as a run doing something it is not: the autopilot path
+ * writes only the live line, and a stale stop line from an earlier run in the same service must not sit in the
+ * shade over a run that is pressing.
+ */
+class NotificationLineTest {
+
+    @Test
+    fun theRunsOwnSentenceWins() {
+        assertEquals("وقفت: خلص", NotificationLine.of("وقفت: خلص", "الحدث • خطوة 2 من 4", "وقف من قبله"))
+    }
+
+    @Test
+    fun theLiveLineCarriesAnAutopilotRun() {
+        // The mode path writes nothing during an autopilot run, and that is the case this rung exists for.
+        assertEquals("الحدث • خطوة 2 من 4", NotificationLine.of("", "الحدث • خطوة 2 من 4", "وقف من قبله"))
+    }
+
+    @Test
+    fun theStopLineIsLastBeforeTheGenericWords() {
+        assertEquals("وقف من قبله", NotificationLine.of("", "", "وقف من قبله"))
+        assertEquals(NotificationLine.GENERIC, NotificationLine.of("", "", ""))
+        // Whitespace is not a sentence.
+        assertEquals(NotificationLine.GENERIC, NotificationLine.of(" ", "\n", "  "))
+    }
+}
