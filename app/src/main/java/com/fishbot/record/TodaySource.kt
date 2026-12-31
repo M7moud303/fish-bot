@@ -51,6 +51,21 @@ object TodaySource {
     fun dayKey(context: Context): String = current(context).dayKey
 
     /**
+     * The day key a moment belongs to - not now, but the run that finished at 01:00 or the frame saved last night.
+     *
+     * The same boundary [dayKey] uses, from the same hour: [PlayBudget.dayKeyAt] is what the budget, the marks and
+     * the report are keyed by, so a page that asks this agrees with all of them instead of formatting the calendar
+     * date itself. With the hour at 06:00 a moment at 01:00 is the day before, which is the day every other surface
+     * counts it as.
+     */
+    fun keyAt(context: Context, at: Long): String =
+        keyAt(at, FlowPrefs.dayStartHour(context), ZoneId.systemDefault())
+
+    /** The same answer with the hour and zone given, so the rule is checkable without a phone. */
+    internal fun keyAt(at: Long, dayStartHour: Int, zone: ZoneId): String =
+        PlayBudget.dayKeyAt(at, dayStartHour, zone)
+
+    /**
      * Reads the clock again and says what changed. Called at the start of a run and whenever the
      * reading has gone stale.
      */

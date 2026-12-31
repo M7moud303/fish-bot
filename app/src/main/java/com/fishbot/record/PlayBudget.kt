@@ -289,9 +289,13 @@ object PlayBudget {
      * budget's days and the days the runner marks rows on are one boundary. 0 is local midnight, which is what
      * every stored key was written under and what the default keeps.
      */
-    internal fun dayKeyAt(millis: Long, dayStartHour: Int = 0): String =
+    internal fun dayKeyAt(
+        millis: Long,
+        dayStartHour: Int = 0,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): String =
         Instant.ofEpochMilli(millis - dayStartHour.coerceIn(0, 23) * 3_600_000L)
-            .atZone(ZoneId.systemDefault()).toLocalDate().toString()
+            .atZone(zone).toLocalDate().toString()
 
     /**
      * The played time of one run, cut at midnight into the days it actually fell in.

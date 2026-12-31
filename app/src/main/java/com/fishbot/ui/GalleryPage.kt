@@ -570,14 +570,13 @@ class GalleryPage(private val host: PageHost) :
 
     /** The day a frame belongs to, in the words the page uses: today, yesterday, or the date. */
     private fun dayLabel(at: Long): String {
-        val then = java.util.Calendar.getInstance().apply { timeInMillis = at }
-        val today = java.util.Calendar.getInstance().apply { timeInMillis = clock() }
-        fun sameDay(a: java.util.Calendar, b: java.util.Calendar) =
-            a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) &&
-                a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
-        if (sameDay(then, today)) return "النهاردة"
-        today.add(java.util.Calendar.DAY_OF_YEAR, -1)
-        if (sameDay(then, today)) return "امبارح"
+        // The app's day, not the calendar date: with the day starting at 06:00 the frames of the night belong to
+        // yesterday's day, and «النهاردة» over them said today about work every other page counts as yesterday's.
+        // Both sides are read from this page's own clock, so the render harness's fixed now still decides the label.
+        val now = clock()
+        val key = com.fishbot.record.TodaySource.keyAt(context, at)
+        if (key == com.fishbot.record.TodaySource.keyAt(context, now)) return "النهاردة"
+        if (key == com.fishbot.record.TodaySource.keyAt(context, now - 24L * 60 * 60 * 1000)) return "امبارح"
         return java.text.SimpleDateFormat("d MMMM", java.util.Locale("ar")).format(java.util.Date(at))
     }
 

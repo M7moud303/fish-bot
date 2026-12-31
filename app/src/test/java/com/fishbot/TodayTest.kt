@@ -115,6 +115,19 @@ class TodayTest {
     }
 
     @Test
+    fun aMomentBelongsToTheDayItsBoundaryIsIn() {
+        // The key a page stamps a moment with, from the same hour the marks, the budget and the report use: at 01:00
+        // with the day starting at 06:00 the moment is the day before, at 07:00 it is today's.
+        val night = at(cairo, "2026-01-02", hour = 1)
+        assertEquals("2026-01-01", com.fishbot.record.TodaySource.keyAt(night, 6, cairo))
+        assertEquals("2026-01-02", com.fishbot.record.TodaySource.keyAt(at(cairo, "2026-01-02", hour = 7), 6, cairo))
+        // At the boundary itself the new day has begun, as it has for TodayClock.
+        assertEquals("2026-01-02", com.fishbot.record.TodaySource.keyAt(at(cairo, "2026-01-02", hour = 6), 6, cairo))
+        // And at hour 0 it is exactly the calendar date it always was.
+        assertEquals("2026-01-02", com.fishbot.record.TodaySource.keyAt(night, 0, cairo))
+    }
+
+    @Test
     fun theFileDayStartsAtTheHourThatAlreadyCameRound() {
         // The report splits its lines at the same boundary the marks use. At 02:00 with the day starting at 06:00 that
         // boundary is yesterday's 06:00 - the day TodayClock names - not a 06:00 still to come, which would leave the

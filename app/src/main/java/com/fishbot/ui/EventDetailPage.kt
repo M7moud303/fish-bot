@@ -19,7 +19,6 @@ import com.fishbot.store.EventRow
 import com.iosfeel.IosTypography
 import java.io.File
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -1468,10 +1467,11 @@ class EventDetailPage(
 
     private fun stamp(at: Long): String {
         val time = SimpleDateFormat("HH:mm", Locale.US).format(Date(at))
-        val today = Calendar.getInstance()
-        val when_ = Calendar.getInstance().apply { timeInMillis = at }
-        val sameDay = today.get(Calendar.YEAR) == when_.get(Calendar.YEAR) &&
-            today.get(Calendar.DAY_OF_YEAR) == when_.get(Calendar.DAY_OF_YEAR)
+        // The app's day, not the calendar date: with the day starting at 06:00 a run that finished at 01:00 belongs
+        // to yesterday's marks, and this page was the one calling it «النهاردة» - the same run, two answers, on the
+        // two screens he reads it from.
+        val sameDay = com.fishbot.record.TodaySource.keyAt(activity, at) ==
+            com.fishbot.record.TodaySource.dayKey(activity)
         return if (sameDay) "$time، النهاردة" else time
     }
 }
