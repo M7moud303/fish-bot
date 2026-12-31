@@ -25,6 +25,21 @@ object SafetyCheck {
     private const val STOP_CHECK_REQUEST = 90210
     private const val KEY_PASSED = "check_passed_for"
 
+    /**
+     * The last failure this process wrote to the log: the build plus the failures, joined.
+     *
+     * The check is asked constantly now - the page's own warning line, and the start button on every render, on a
+     * ticker that runs once a second - and every ask on a failing build used to write a line per failure plus a
+     * summary, on the UI thread, into a log that caps at 64KB with one previous copy. On the exact phone state this
+     * check exists to name, that was about four lines a second: everything older than seven minutes of an open home
+     * page rotated away, and the sentence the button shows points him at that file.
+     *
+     * Written only when this signature changes. A new process logs once more, which is right - a new launch is a new
+     * reading - and a different set of failures logs itself.
+     */
+    @Volatile
+    private var loggedFor: String = ""
+
     data class Result(val passed: Boolean, val failures: List<String>)
 
     fun run(context: Context, buildTag: String): Result {
@@ -82,8 +97,15 @@ object SafetyCheck {
         // a long time - the pass was stored per version name, and every APK after the first was told it had
         // already passed - so a failure here is a real reading and has to be readable afterwards.
         if (!passed) {
-            for (f in failures) SafetyLog.write(context, "safety check failed: " + f)
-            SafetyLog.write(context, "safety check failed on build " + buildTag + " — " + failures.size + " of them")
+            val signature = buildTag + "|" + failures.joinToString("|")
+            if (signature != loggedFor) {
+                loggedFor = signature
+                for (f in failures) SafetyLog.write(context, "safety check failed: " + f)
+                SafetyLog.write(context, "safety check failed on build " + buildTag + " — " + failures.size + " of them")
+            }
+        } else {
+            // A build that passes clears it, so a later failure on the same process logs again.
+            loggedFor = ""
         }
         return Result(passed, failures)
     }
