@@ -79,7 +79,10 @@ object FailedFrame {
             }
             if (!written) return@execute
             runCatching {
-                record(context, eventId, stepId, file, candidate.look, candidate.box)
+                // The box the match was found in used to be written beside the pointer as "x,y,w,h" and read by
+                // nothing - the card shows the picture and the score, and no reader ever asked where on the frame
+                // it sat. A key written and never read is a fact the file claims to hold and does not.
+                record(context, eventId, stepId, file, candidate.look)
                 prune(dir)
             }
             } catch (e: Throwable) {
@@ -143,7 +146,7 @@ object FailedFrame {
         }
     }
 
-    private fun record(context: Context, eventId: String, stepId: String, file: File, look: Double, box: Recut.Box) {
+    private fun record(context: Context, eventId: String, stepId: String, file: File, look: Double) {
         try {
             rowFile(context, eventId)?.updateJsonAtomic { json ->
                 json.put(
@@ -153,7 +156,6 @@ object FailedFrame {
                         .put("file", file.absolutePath)
                         .put("look", look)
                         .put("at", System.currentTimeMillis())
-                        .put("box", "${box.x},${box.y},${box.width},${box.height}")
                 )
             }
         } catch (e: Exception) {
