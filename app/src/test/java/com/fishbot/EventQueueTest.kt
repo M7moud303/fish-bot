@@ -282,6 +282,30 @@ class EventQueueTest {
     }
 
     @Test
+    fun aFinishOlderThanTheRunThatReplacedItIsNotTheMoment() {
+        // An event whose run was cut off mid-way: its last finish is an hour old, and the run that replaced it
+        // started a minute ago. The queue counts the hold from the start of that run (HoldPolicy.held drops a
+        // finish that is older than the last run), so the line has to count from the same moment - it counted from
+        // the hour-old finish, where the hold had already run out, and printed nothing while the queue held the
+        // event for twenty-nine more minutes.
+        val now = 10_000_000L
+        val staleFinish = now - 60 * 60_000L
+        val startedAgain = now - 60_000L
+        val left = com.fishbot.record.holdLeftMs(
+            finishedAt = staleFinish,
+            playedAt = startedAgain,
+            now = now,
+            cooldownMs = com.fishbot.record.HoldPolicy.AFTER_DONE_MS
+        )
+        assertEquals(29 * 60_000L, left)
+        // And it is the queue's own answer, not a second rule that happens to agree.
+        assertEquals(
+            com.fishbot.record.HoldPolicy.held(staleFinish, startedAgain).from + com.fishbot.record.HoldPolicy.AFTER_DONE_MS - now,
+            left
+        )
+    }
+
+    @Test
     fun withoutAPerMemberHoldNothingChanges() {
         // Every call site that has no answer to give keeps the behaviour it had: one hold for all.
         val now = 1_000_000L

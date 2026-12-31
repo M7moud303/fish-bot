@@ -61,8 +61,14 @@ import java.util.ArrayDeque
  * Pure, so the arithmetic can be asserted without a run.
  */
 internal fun holdLeftMs(finishedAt: Long, playedAt: Long, now: Long, cooldownMs: Long): Long {
-    val since = if (finishedAt > 0L) finishedAt else playedAt
-    return (since + cooldownMs - now).coerceAtLeast(0L)
+    // The moment the queue measures from, from the queue's own rule: a finish counts only when it is the last thing
+    // that happened. This read `finishedAt > 0` alone, and the note above said the fallback to playedAt was a net
+    // because everything in the cooling list has finished - but an event whose run was cut off mid-way is cooling,
+    // has started since its last finish, and the two then counted from different moments: the queue from the start
+    // of the run that replaced it, this line from the older finish, so the wait it printed was short or, once the
+    // hold had run out from the older moment, zero while the queue was still holding the event.
+    val from = HoldPolicy.held(finishedAt, playedAt).from
+    return (from + cooldownMs - now).coerceAtLeast(0L)
 }
 
 internal fun selectionCeiling(medianGapMs: Long): Long = maxOf(
