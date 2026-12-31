@@ -61,6 +61,72 @@ object PlayBudget {
         "$dayKey.$accountId.$unit"
 
     /**
+     * What a removal does to the day keys, worked out before anything is written.
+     *
+     * Account ids are positional, so removing one shifts every account above it down a number - and the keys
+     * carry that number, so the survivor's minutes sat under a key nothing reads while it read the removed
+     * account's numbers: the row on home and the line in the report showed the removed account's minutes on the
+     * exact day he was looking, and the orphaned key lived on until the fortnight's prune.
+     *
+     * [moves] maps an old key to the key it becomes; [dropped] are the removed slot's own keys. A key that is not
+     * shaped like a day key, or names a slot above the journal's own count, is left alone: a key this reader does
+     * not understand is not the same thing as a key it should rewrite, the same rule [isStale] follows.
+     */
+    internal data class Renumber(val moves: Map<String, String>, val dropped: Set<String>)
+
+    internal fun renumberKeys(keys: Collection<String>, removed: Int, total: Int): Renumber {
+        val moves = LinkedHashMap<String, String>()
+        val dropped = LinkedHashSet<String>()
+        if (removed < 1 || total < removed) return Renumber(moves, dropped)
+        for (key in keys) {
+            val parts = key.split('.')
+            if (parts.size != 3 || !parts[1].startsWith("acc")) continue
+            val index = parts[1].removePrefix("acc").toIntOrNull() ?: continue
+            if (parts[1] != "acc$index") continue
+            when {
+                index == removed -> dropped.add(key)
+                // Above the count the journal wrote: not a slot this removal knows about, so not its to move.
+                index > total -> Unit
+                index > removed -> moves[key] = keyOf(parts[0], "acc${index - 1}", parts[2])
+                // Below the removed slot the number does not change.
+                else -> Unit
+            }
+        }
+        return Renumber(moves, dropped)
+    }
+
+    /**
+     * Moves the day keys down a slot after an account is removed, and drops the removed slot's own.
+     *
+     * Called by AccountStore.finishPendingRemoval after the journal file is deleted and before forgetIdentities,
+     * and that order is the safety: a process killed before the file goes leaves the journal to be finished on the
+     * next start, and the numbers as they were - never shifted twice. The values are moved as they are, Long and Int
+     * both, so the minutes and the event counts keep their own types.
+     */
+    fun renumberAfterRemoval(context: Context, removed: Int, total: Int) {
+        val p = prefs(context)
+        val plan = renumberKeys(p.all.keys, removed, total)
+        if (plan.moves.isEmpty() && plan.dropped.isEmpty()) return
+        // Read once: every value comes from the state before the edit, so two moves cannot read each other's
+        // result. Then drop first and write second, so a slot that is both dropped and taken lands the survivor.
+        val before = p.all
+        val e = p.edit()
+        for (key in plan.dropped) e.remove(key)
+        for ((from, to) in plan.moves) {
+            when (val v = before[from]) {
+                is Long -> e.putLong(to, v)
+                is Int -> e.putInt(to, v)
+                is String -> e.putString(to, v)
+                is Boolean -> e.putBoolean(to, v)
+                is Float -> e.putFloat(to, v)
+                else -> Unit
+            }
+            e.remove(from)
+        }
+        e.apply()
+    }
+
+    /**
      * True when [key] belongs to a day older than [keepDays] before [today].
      *
      * Pure, so the pruning rule can be tested without a phone: a key that is not shaped like a day is

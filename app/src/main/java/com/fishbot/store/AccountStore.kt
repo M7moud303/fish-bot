@@ -288,6 +288,11 @@ object AccountStore {
             // 4. the numbers, as the journal wrote them down.
             applyJournal(context, journal)
             file.delete()
+            // The played-time keys carry the slot number too, and nothing renumbered them: the survivor's minutes
+            // stayed under a key nothing reads while it read the removed account's numbers. After the journal file
+            // is gone and before the identities are forgotten, so a kill leaves the journal to finish the whole
+            // thing on the next start rather than shifting the numbers twice.
+            PlayBudget.renumberAfterRemoval(context, index, total)
             // Every folder above the removed one changed number, so every identity file is now a
             // different account's: nothing read before this may be served after it.
             forgetIdentities()
