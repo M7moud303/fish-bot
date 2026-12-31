@@ -227,7 +227,12 @@ class BubbleService : Service() {
         val view = bubble ?: return
         bubble = null
         bubbleParams = null
-        if (expanded) collapsePanel()
+        // Where our windows are goes with the window, on this path and not only on the one that tears the
+        // panel down. A bubble hidden because he opened the app leaves the service running, and the map the
+        // tap path reads still held its rect: a press there was refused as «the bubble» with no bubble left
+        // to move - moveOffPress answers false for a view that is not on the screen - so the step it belonged
+        // to never pressed at all, and the refusal named a window that was not there.
+        if (expanded) collapsePanel() else publishGeometry()
         try {
             windowManager?.removeView(view)
         } catch (e: Exception) {
@@ -336,6 +341,15 @@ class BubbleService : Service() {
         }
         bubble = view
         bubbleParams = p
+        // And where it is, before anything can press into it. The map the tap path reads was published on a
+        // drag, an expand, a collapse and a rotation - never on the add - so a bubble that had just come up
+        // and had not been touched was not in it at all, and TapGate.overlayRefusal answered "clear" for a
+        // press that lands on the disc. Android gives that press to the bubble: the disc reads it as a tap
+        // and opens the panel, the dim behind the panel covers the game, and every later tap of the run is
+        // eaten by the dim or lands on the panel's own rows. That is the one failure the whole map exists to
+        // prevent, on the ordinary path - the bubble comes up when he switches to the game, and the event
+        // presses a button that the bubble happens to sit over.
+        publishGeometry()
         // Whose window this is: the one fact that says whether it is still on the screen.
         bubbleHost = FishAccessibilityService.instance
         applyState()
