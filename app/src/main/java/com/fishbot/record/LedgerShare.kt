@@ -154,9 +154,21 @@ object LedgerShare {
             // sends - and each one wants a different thing from him. The killed marker is not a reason a
             // person reads, and the line already says «interrupted» for it.
             val why = row.lastRunWhy.trim()
-            val whyLine =
-                if (why.isEmpty() || why == com.fishbot.store.LastRun.KILLED) "" else " · وقف: " + why
             val of = if (row.lastRunOf > 0) row.lastRunOf else row.path.size + row.play.size
+            // Which step it stopped at, beside the reason. The sentences from StopWhy are generic by design
+            // («الخطوة مش ظهرت في وقتها»), so the one reader who has to act on them could not tell which step to
+            // open - and that number is written on the row at every stop, blamed or not. Only for a run that
+            // actually stopped: a run that reached the end of its path is not a stop, and its pointer is
+            // whatever the last stop before it left behind, which would put an old step beside a fresh finish.
+            val stoppedRun = row.lastRunAt > 0L && of > 0 && row.lastRunDone < of
+            val whyLine =
+                (if (why.isEmpty() || why == com.fishbot.store.LastRun.KILLED) "" else " · وقف: " + why) +
+                    if (stoppedRun) {
+                        stopMark(
+                            com.fishbot.store.EventStore.stopStep(context, row.id),
+                            com.fishbot.store.EventStore.stopOfSteps(context, row.id)
+                        )
+                    } else ""
             // The same run the row's card shows, in the shape a person reads: the clock, how far it got,
             // how long it took, and the first-try count through the rule the card uses. The raw fields
             // used to go into the file - an epoch, a millisecond count, and a bare zero for a run that
@@ -726,6 +738,19 @@ object LedgerShare {
      *
      * Pure, so the three readings are asserted without a Context.
      */
+    /**
+     * « · وقف عند الخطوة 3 من 7», or nothing.
+     *
+     * Nothing when no stop was recorded, because a mark about the step a run stopped at must never print 0 -
+     * that reads as the first step. The total is printed only when the row knows it: «من» with no number after
+     * it is a sentence cut in half, and the step alone still says which one to open.
+     */
+    internal fun stopMark(step: Int, of: Int): String = when {
+        step <= 0 -> ""
+        of > 0 -> " · وقف عند الخطوة " + step + " من " + of
+        else -> " · وقف عند الخطوة " + step
+    }
+
     fun reviewNote(reason: String, reviewedAt: Long, now: Long): String {
         if (reason.isBlank()) return ""
         if (reviewedAt <= 0L) return " · محل نظر: " + reason
