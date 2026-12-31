@@ -4196,7 +4196,9 @@ class FlowRunner(
                         // The box the matcher reports is in the capture's own pixels; the copy the
                         // comparison runs on is smaller by a known factor.
                         val k = after.width.toFloat() / screen.width
-                        val atTap = ScreenDiff.changedIn(
+                        // Counted, not just asked: how much of the tapped control's own box changed decides whether
+                        // the press landed, and one differing cell inside an animating rectangle is not a landing.
+                        val atBox = ScreenDiff.changedCells(
                             before, after,
                             ((match.x - tapRegionPad) * k).toInt(), ((match.y - tapRegionPad) * k).toInt(),
                             ((match.x + match.width + tapRegionPad) * k).toInt(),
@@ -4207,12 +4209,12 @@ class FlowRunner(
                             StepClock.elapsed(nowMs, stepStartedAt),
                             when {
                                 diff.changed == 0 -> "tap-no-change"
-                                atTap -> "tap-changed-where-tapped"
+                                atBox.changed > 0 -> "tap-changed-where-tapped"
                                 else -> "tap-changed-elsewhere"
                             },
                             stepFrames, howOf(step))
                         if (!repeats(step)) pressJudged = true
-                        val outcome = pressOutcome(diff, atTap)
+                        val outcome = pressOutcome(diff, atBox)
                         // Read once, and cleared whatever the outcome. The flag was read and cleared
                         // only inside the NOTHING branch, so a press the phone cancelled on a screen
                         // that changed anyway left it standing - and the next press that changed

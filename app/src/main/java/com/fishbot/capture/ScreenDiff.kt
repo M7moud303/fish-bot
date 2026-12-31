@@ -377,25 +377,41 @@ object ScreenDiff {
      * question rather than a change to [changedCentre]: what a run does about it is a decision, and
      * the reading is not.
      */
-    fun changedIn(before: Bitmap, after: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int): Boolean {
-        if (before.width != after.width || before.height != after.height) return false
+    fun changedIn(before: Bitmap, after: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int): Boolean =
+        changedCells(before, after, x0, y0, x1, y1).changed > 0
+
+    /** How much of one rectangle changed: the cells of the grid that differ, and the cells it covers. */
+    data class BoxChange(val changed: Int, val cells: Int)
+
+    /**
+     * The same walk as [changedIn], counted instead of stopped at the first differing cell.
+     *
+     * The count is what separates a control lighting up across its face from one cell of an animating
+     * rectangle flickering: the first is a landing, the second is not evidence of one. [changedIn] answered the
+     * only question it was asked - "did anything change here" - and one sample point answered yes.
+     */
+    fun changedCells(before: Bitmap, after: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int): BoxChange {
+        if (before.width != after.width || before.height != after.height) return BoxChange(0, 0)
         val w = before.width
         val h = before.height
-        if (w <= 0 || h <= 0) return false
+        if (w <= 0 || h <= 0) return BoxChange(0, 0)
         val cw = (w / COLS).coerceAtLeast(1)
         val ch = (h / ROWS).coerceAtLeast(1)
         val limit = NoiseFloor.threshold()
+        var changed = 0
+        var cells = 0
         for (row in 0 until ROWS) {
             for (col in 0 until COLS) {
                 val cx = col * cw
                 val cy = row * ch
                 if (cx + cw < x0 || cx > x1 || cy + ch < y0 || cy > y1) continue
+                cells++
                 val ex = (cx + cw).coerceAtMost(w)
                 val ey = (cy + ch).coerceAtMost(h)
-                if (differs(before, after, cx, cy, ex, ey, limit)) return true
+                if (differs(before, after, cx, cy, ex, ey, limit)) changed++
             }
         }
-        return false
+        return BoxChange(changed, cells)
     }
     /**
      * Is the screen different enough from the last one scanned that the same search could answer
@@ -436,9 +452,15 @@ object ScreenDiff {
  * step lives on the other side of the transition and stopping there would end a run on a page that
  * did move.
  */
-fun pressOutcome(result: ScreenDiff.Result, changedInBox: Boolean): PressOutcome {
+fun pressOutcome(result: ScreenDiff.Result, box: ScreenDiff.BoxChange): PressOutcome {
     if (result.changed == 0) return PressOutcome.NOTHING
-    if (changedInBox) return PressOutcome.LANDED
+    // A pressed control lights across its face; a flicker does not. One sample point inside the box used to be
+    // enough for LANDED, while the same point outside it was under the noise floor the elsewhere branch uses - so
+    // on a game that animates inside its controls, a press that missed but landed in an animating rectangle read as
+    // a landing, the step advanced, and the run failed one step later. The box is asked the same question the
+    // screen is: a share of the cells it covers, and never fewer than two of them.
+    val needed = maxOf(2, kotlin.math.ceil(box.cells * MIN_CHANGED_FRACTION.toDouble()).toInt())
+    if (box.cells > 0 && box.changed >= needed) return PressOutcome.LANDED
     val share = result.changed.toFloat() / result.cells.coerceAtLeast(1).toFloat()
     // Below the floor this file already uses for "a change at all", it is noise rather than
     // evidence: the ladder owns that case, not this rule.
