@@ -82,4 +82,24 @@ class PlayMinutesTest {
         assertEquals("2026-12-29", pieces[0].first)
         assertEquals(10 * 60_000L, pieces[0].second)
     }
+
+    @Test
+    fun aRunAcrossTheHourHeSetSplitsThereAndNotAtMidnight() {
+        // The same twenty minutes, but the app's day now starts at 06:00: the minutes before it belong to the day
+        // that is closing and the ones after it to the new one. At hour 0 the whole run landed on one key.
+        val before = Instant.parse("2026-12-30T05:50:00Z").toEpochMilli()
+        val boundary = Instant.parse("2026-12-30T06:00:00Z").toEpochMilli()
+        val after = Instant.parse("2026-12-30T06:10:00Z").toEpochMilli()
+        fun keyAt(ms: Long): String = if (ms < boundary) "2026-12-29" else "2026-12-30"
+
+        val pieces = PlayBudget.splitPlayed(before, after, 15 * 60_000L, ::keyAt)
+
+        assertEquals(2, pieces.size)
+        assertEquals("2026-12-29", pieces[0].first)
+        assertEquals("2026-12-30", pieces[1].first)
+        assertEquals(15 * 60_000L, pieces.sumOf { it.second })
+        // `dayKeyAt` itself is not asserted here: it takes the phone's own zone, so what it answers depends on where
+        // the machine running the test is - the split above is the part that can be pinned, and it is the part the
+        // budget actually uses.
+    }
 }

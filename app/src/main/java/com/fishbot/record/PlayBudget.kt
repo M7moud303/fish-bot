@@ -272,14 +272,26 @@ object PlayBudget {
     ) {
         if (playedMs <= 0L) return
         val owner = account.ifBlank { accountId(context) }
-        for ((day, ms) in splitPlayed(startedWallMs, endedWallMs, playedMs, ::dayKeyAt)) {
+        // The same hour the app's day starts, from the same setting: with the hour at 6, a run from 05:50 to 06:10
+        // put its minutes after 06:00 on the new day's key. Before this the split cut at local midnight while
+        // TodaySource had already moved, so the budget and the day the app said it was on disagreed - "played today"
+        // under-counted, and yesterday's key took minutes of a day the app had closed.
+        val hour = FlowPrefs.dayStartHour(context)
+        for ((day, ms) in splitPlayed(startedWallMs, endedWallMs, playedMs) { at -> dayKeyAt(at, hour) }) {
             addMsFor(context, day, owner, ms)
         }
     }
 
-    /** The day key a wall-clock moment falls in, in the phone's own zone. */
-    internal fun dayKeyAt(millis: Long): String =
-        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+    /**
+     * The day key a wall-clock moment falls in, in the phone's own zone - from the hour the app's day starts.
+     *
+     * [dayStartHour] shifts the instant back before the date is taken, exactly as `TodayClock.read` does, so the
+     * budget's days and the days the runner marks rows on are one boundary. 0 is local midnight, which is what
+     * every stored key was written under and what the default keeps.
+     */
+    internal fun dayKeyAt(millis: Long, dayStartHour: Int = 0): String =
+        Instant.ofEpochMilli(millis - dayStartHour.coerceIn(0, 23) * 3_600_000L)
+            .atZone(ZoneId.systemDefault()).toLocalDate().toString()
 
     /**
      * The played time of one run, cut at midnight into the days it actually fell in.
