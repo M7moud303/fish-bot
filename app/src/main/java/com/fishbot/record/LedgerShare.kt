@@ -96,15 +96,20 @@ object LedgerShare {
         // Both reason logs carry a date per line and were read whole: their counts sat beside «ledger lines N
         // today», so a whole history read as one day, and on a quiet morning the printed tail was all
         // yesterday's under a heading that said today.
-        val logToday = splitLogByDay(logText, todayFull, todayShort)
-        val safetyToday = splitLogByDay(safetyText, todayFull, todayShort)
+        // The same boundary the ledger below is split by, not the day's name. A line stamped 01-02 at 01:30 is
+        // yesterday's day when the day starts at 06:00, and comparing the stamp's date to the day's name put it
+        // under «earlier» while the ledger counted the run it came from as today.
+        val zone = java.time.ZoneId.systemDefault()
+        val dayStart = dayStartMs(context)
+        val logToday = splitLogByDay(logText, dayStart, zone, todayFull, todayShort)
+        val safetyToday = splitLogByDay(safetyText, dayStart, zone, todayFull, todayShort)
         // The lens word is a field of the line, and app.log carries the faults lens as well - SafetyLog
         // writes every safety line into both files. Counting the whole file under a «mechanism» heading
         // printed safety lines twice, once in each block, and made the number and the name disagree.
         val mechanismToday = splitLogByDay(
             appLogText.lines().filter { it.contains(" " + com.fishbot.record.AppLog.Lens.MECHANISM.word + " ") }
                 .joinToString("\n"),
-            todayFull, todayShort
+            dayStart, zone, todayFull, todayShort
         )
         val head = StringBuilder()
         head.appendLine("fishbot 303 · " + versionName(context))
@@ -113,7 +118,12 @@ object LedgerShare {
                 " · Android " + android.os.Build.VERSION.RELEASE +
                 " (sdk " + android.os.Build.VERSION.SDK_INT + ")"
         )
-        head.appendLine("day " + day + " · now " + System.currentTimeMillis())
+        // The hour the day began at, beside its name: the two windows in this file - the ledger's and the
+        // reason logs' - are the same boundary only if the file says where that boundary is.
+        head.appendLine(
+            "day " + day + " · from " + String.format(java.util.Locale.US, "%02d:00", FlowPrefs.dayStartHour(context)) +
+                " · now " + System.currentTimeMillis()
+        )
         // Which account this file describes. The rows section below reads the active account's rows,
         // and until now nothing in the file said which one that was.
         val accountLabel = runCatching {
@@ -1264,18 +1274,74 @@ object LedgerShare {
      * A line with no stamp of its own - a stack trace, a continuation - belongs to the day of the line above
      * it, which is why this walks instead of filtering. Pure, so the split is checked without a phone.
      */
-    fun splitLogByDay(text: String, todayFull: String, todayShort: String): Pair<List<String>, List<String>> {
+    fun splitLogByDay(
+        text: String,
+        dayStart: Long,
+        zone: java.time.ZoneId,
+        todayFull: String = "",
+        todayShort: String = ""
+    ): Pair<List<String>, List<String>> {
         val today = ArrayList<String>()
         val earlier = ArrayList<String>()
         var isToday: Boolean? = null
         for (line in text.lines()) {
             if (line.isBlank() && isToday == null) continue
-            val first = line.trimStart().substringBefore(' ')
-            if (STAMP.matches(first)) isToday = first == todayFull || first == todayShort
+            val tokens = line.trimStart().split(' ')
+            val first = tokens.firstOrNull() ?: ""
+            if (STAMP.matches(first)) {
+                // The instant the line was written, against the instant this day began - the comparison the
+                // ledger's own window makes. The date on the stamp is not the day: at 02:00 with the day starting
+                // at 06:00, a line stamped 01-02 belongs to the day that began on the 1st, and only the hour says
+                // so. The date alone still answers by its own date, as it always did.
+                val at = stampMillis(if (tokens.size > 1) first + " " + tokens[1] else first, dayStart, zone)
+                isToday = if (at != null) at >= dayStart else first == todayFull || first == todayShort
+            }
             // Before any stamp: not known to be today, so it is not counted as today.
             if (isToday == true) today.add(line) else earlier.add(line)
         }
         return today to earlier
+    }
+
+    /**
+     * A stamp's instant, or null when it cannot be read as one.
+     *
+     * Two shapes are in the files: SafetyLog writes yyyy-MM-dd HH:mm:ss and log.txt writes MM-dd HH:mm:ss. The short
+     * one carries no year, so it takes the year the day boundary falls in - and a date more than a day past that
+     * boundary is the year before, which is what a 31 December line read on 1 January is.
+     */
+    internal fun stampMillis(stamp: String, dayStart: Long, zone: java.time.ZoneId): Long? {
+        val parts = stamp.split(' ')
+        if (parts.size != 2) return null
+        val date = parts[0].split('-')
+        val time = parts[1].split(':')
+        if (time.size < 2) return null
+        return try {
+            val hour = time[0].toInt()
+            val minute = time[1].toInt()
+            // app.log writes HH:mm:ss.SSS, so the seconds carry a fraction and a stamp that reads as no instant at
+            // all would fall back to the date-name comparison this function exists to replace.
+            val second = time.getOrNull(2)?.substringBefore('.')?.toIntOrNull() ?: 0
+            if (date.size == 3) {
+                java.time.LocalDateTime.of(date[0].toInt(), date[1].toInt(), date[2].toInt(), hour, minute, second)
+                    .atZone(zone).toInstant().toEpochMilli()
+            } else if (date.size == 2) {
+                val startYear = java.time.Instant.ofEpochMilli(dayStart).atZone(zone).year
+                val sameYear = java.time.LocalDateTime.of(
+                    startYear, date[0].toInt(), date[1].toInt(), hour, minute, second
+                ).atZone(zone).toInstant().toEpochMilli()
+                if (sameYear > dayStart + 86_400_000L) {
+                    java.time.LocalDateTime.of(
+                        startYear - 1, date[0].toInt(), date[1].toInt(), hour, minute, second
+                    ).atZone(zone).toInstant().toEpochMilli()
+                } else {
+                    sameYear
+                }
+            } else {
+                return null
+            }
+        } catch (e: Throwable) {
+            null
+        }
     }
 
     /** Internal because it is the one function every count in this file goes through. */
