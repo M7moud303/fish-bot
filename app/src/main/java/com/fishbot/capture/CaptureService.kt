@@ -92,6 +92,21 @@ class CaptureService : Service() {
         internal const val DEAD_MAN_LINE = "مفيش صور من 5 ثواني"
 
         /**
+         * The same silence with the cause it actually has: he paused the capture and started a run on it.
+         *
+         * pause() refuses while a run is live, so this is the only way into the state - the run is started
+         * after the pause - and no frame can arrive until he resumes. The dead-man read that as a capture that
+         * had died and said «مفيش صور من 5 ثواني», naming the symptom and hiding the app's own pause: the same
+         * correction [displayPaused] made for the system's pause, for the one pause that does not lift by itself.
+         */
+        internal const val PAUSED_RUN_LINE =
+            "الالتقاط موقوف مؤقتًا — رجّعه من مفتاح «تسجيل الصور»، وبعدها ابدأ"
+
+        /** Which line a live run that saw no frame gets: the pause he set, or a capture that went silent. */
+        internal fun silenceLine(pausedByHand: Boolean): String =
+            if (pausedByHand) PAUSED_RUN_LINE else DEAD_MAN_LINE
+
+        /**
          * Said on the page when the capture is mirroring one app instead of the display.
          *
          * The consent intent asks for the display explicitly on API 34+, so this fires only on a phone that ignored
@@ -1956,8 +1971,13 @@ class CaptureService : Service() {
                 return
             }
             if (framesAreStale(live, lastFrameAt, now, liveSinceAt = liveSinceAt, paused = displayPaused)) {
-                log("dead-man: no frame for ${(now - maxOf(lastFrameAt, liveSinceAt)) / 1000}s")
-                abortRun(DEAD_MAN_LINE)
+                // A pause the system set is waited out because it lifts by itself; a pause he set is not, and a
+                // run started on it can never see a frame. The line says which of the two this was.
+                log(
+                    "dead-man: no frame for ${(now - maxOf(lastFrameAt, liveSinceAt)) / 1000}s" +
+                        (if (paused) " — capture paused by hand" else "")
+                )
+                abortRun(silenceLine(paused))
                 return
             }
             h.postDelayed(this, DEAD_MAN_CHECK_MS)

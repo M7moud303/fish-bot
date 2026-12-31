@@ -82,6 +82,16 @@ class DeadManTest {
     }
 
     @Test
+    fun aRunStartedOnAPausedCaptureSaysThePause() {
+        // pause() refuses while a run is live, so a live run with the capture paused by hand is a run started
+        // after the pause - and no frame can arrive until he resumes. It used to be stopped with the silence
+        // line, which sends him to look at the capture for a fault the app made itself.
+        org.junit.Assert.assertEquals(CaptureService.PAUSED_RUN_LINE, CaptureService.silenceLine(pausedByHand = true))
+        org.junit.Assert.assertEquals(CaptureService.DEAD_MAN_LINE, CaptureService.silenceLine(pausedByHand = false))
+        org.junit.Assert.assertNotEquals(CaptureService.PAUSED_RUN_LINE, CaptureService.DEAD_MAN_LINE)
+    }
+
+    @Test
     fun aSessionThatHasNotDeliveredAFrameYetIsNotDead() {
         assertFalse(
             "no frame yet is a session still starting, not a run that lost its frames",
