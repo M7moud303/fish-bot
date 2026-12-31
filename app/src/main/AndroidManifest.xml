@@ -8,6 +8,17 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!--
+      Reading the frames his older builds saved to the phone's gallery, so the first gallery open after an
+      update can bring them back (GalleryPage.migrateOldFrames -> Frames.migrateOldGallery). Declared and
+      never used before this: the ask was made against an undeclared permission, which the system refuses
+      on the spot without a dialog, so the answer never came, the migrated flag was never written, and the
+      migration was retried on every page open for the life of the install. Read only: nothing here writes
+      to the gallery, and a refusal leaves his pictures exactly where they are.
+    -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
+    <!--
       Which packages this app may ask about at all.
 
       targetSdk 34 filters package visibility: without this, getLaunchIntentForPackage returns null for
