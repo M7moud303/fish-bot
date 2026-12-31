@@ -303,12 +303,10 @@ class FlowRunner(
      * nothing clears it when an app leaves: a tap aimed by another app's words, or a "close" button
      * in a chat notification, is a press on his account for no reason. Two seconds and the game's
      * own package, or the tree is not used at all.
-     */
-    private fun treeUsable(maxAgeMs: Long = 2_000L): Boolean =
-        treeUsable(com.fishbot.capture.TreeSnapshot.taken(), maxAgeMs)
-
-    /**
-     * The same question, asked of one tree the caller already holds.
+     *
+     * Asked of a tree the caller already holds, and there is no version that takes its own: every caller that had
+     * one read the nodes again after it, which is the mismatch this signature exists to make impossible. The last
+     * two were the popup gate and the unknown-screen line.
      *
      * The freshness, the package and the nodes are three facts about one screen, and a caller that asks this and
      * then reads the nodes takes them at two moments: a tree published between them handed the popup gate the game's
@@ -4390,9 +4388,15 @@ class FlowRunner(
                             // press that opened the game's purchase sheet was recorded as landed, logged
                             // as a press that worked, and the run advanced a step it had not finished.
                             // The sheet is the one thing that must never be read as progress.
+                            // One read for the freshness check and for the sheet it looks for, like every other
+                            // gate since the tree gained a snap: two accessors are two moments, and the state this
+                            // answers is exactly the one a window can change between them. The sheet is the one
+                            // thing that must never be read as progress, so it must not be read off a tree that
+                            // nothing vouched for.
+                            val tree = com.fishbot.capture.TreeSnapshot.taken()
                             val popup = when {
-                                !treeUsable() -> "unknown"
-                                PopupGate.purchaseOffered(com.fishbot.capture.TreeSnapshot.nodes) -> "yes"
+                                !treeUsable(tree) -> "unknown"
+                                PopupGate.purchaseOffered(tree.nodes) -> "yes"
                                 else -> "no"
                             }
                             val share = diff.changed.toFloat() / diff.cells.coerceAtLeast(1).toFloat()
@@ -4681,8 +4685,11 @@ class FlowRunner(
                     )
                 }
                 if (found.hits == 0 && !probeFailed) {
-                    val words = if (treeUsable()) {
-                        com.fishbot.capture.TreeSnapshot.nodes.mapNotNull { it.text?.trim() }
+                    // One read, for the same reason: the words this line and the saved note carry are the words
+                    // of the screen the check passed on, not of whatever replaced it a moment later.
+                    val tree = com.fishbot.capture.TreeSnapshot.taken()
+                    val words = if (treeUsable(tree)) {
+                        tree.nodes.mapNotNull { it.text?.trim() }
                             .filter { it.isNotEmpty() }.distinct().take(8)
                     } else {
                         emptyList()
