@@ -407,7 +407,8 @@ object FlowLoader {
     }
 
     /** One step as it was stored, with the picture that was chosen for it. */
-    private fun stepOf(step: JSONObject, index: Int, image: String, ref: String?, mask: String? = null): FlowStep {
+    /** Internal so a flow step's numbers can be read without a phone: the same parse the loader runs. */
+    internal fun stepOf(step: JSONObject, index: Int, image: String, ref: String?, mask: String? = null): FlowStep {
         val action = when (step.optString("action", "tap").lowercase()) {
             "wait" -> StepAction.WAIT
             "finished" -> StepAction.FINISHED
@@ -422,7 +423,15 @@ object FlowLoader {
             id = step.optString("id", "step-$index"),
             image = image,
             action = action,
-            timeoutMs = step.optLong("timeoutMs", 12000L).coerceIn(1000L, 120000L),
+            // Resolved through the store's own rule, not read raw: a timeout he set by hand is what the run uses,
+            // and it is in force only inside the window the store keeps. Read raw, a flow step kept the taught
+            // number here while WaitBudget handed the run his override - so the runner's late-timeout test compared
+            // his own number against the taught one, was true by construction, and stopped a step that ran past its
+            // deadline as STEP_OUTGREW_WAIT («الوقت اللي اتعلمته بقى قصير») about a wait that was not stale.
+            timeoutMs = com.fishbot.store.EventRows.timeoutInForce(
+                step.optLong("timeoutOverrideMs", 0L),
+                step.optLong("timeoutMs", 12000L)
+            ),
             fallback = fallback,
             repeat = step.optBoolean("repeat", false),
             repeatChosen = step.optBoolean("repeatChosen", false),
@@ -479,7 +488,12 @@ object FlowLoader {
             matchX = step.optDouble("matchX", 0.0).toFloat(),
             matchY = step.optDouble("matchY", 0.0).toFloat(),
             label = step.optString("label"),
+            // Windowed the way the row's own reader windows it (EventRows.readStep): a number outside it is not in
+            // force, and kept raw it reached the step page - which pre-filled the timeout dialog with it while the
+            // title beside it said the taught number and the save refused anything out of bounds.
             timeoutOverrideMs = step.optLong("timeoutOverrideMs", 0L)
+                .takeIf { it in com.fishbot.store.EventRows.MIN_TIMEOUT_MS..com.fishbot.store.EventRows.MAX_TIMEOUT_MS }
+                ?: 0L
         )
     }
 
