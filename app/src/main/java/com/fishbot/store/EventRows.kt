@@ -2320,6 +2320,8 @@ object EventRows {
         // was held for a second look on a screen that gave one frame and had none. A row whose step is
         // borrowed from the shared library got the number from there; a row taught on its own did not.
         stable = o.optDouble("stable", 0.0).toFloat(),
+        // The recorder's verdict, which is the only way the runner can tell a measured zero from an unmeasured one.
+        fragile = o.optBoolean("fragile", false),
         // The near pair's share: what fragile and the press are judged on. Absent on a row taught before it
         // existed, and 0 then - the runner falls back to `stable`, exactly as it did before the split.
         stableNear = o.optDouble("stableNear", 0.0).toFloat(),

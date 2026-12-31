@@ -158,6 +158,23 @@ object MatchThreshold {
      * nothing, which from his side is the app not reading the game at all.
      */
     fun taughtFragile(stable: Float): Boolean = stable > 0f && stable < FRAGILE_BELOW
+
+    /**
+     * The same verdict, with the recorder's own flag for the one case the number cannot state: a measured zero.
+     *
+     * [taughtFragile] reads zero as "not measured", and it has to - a step written before stability was kept, or
+     * one whose anchor came back null, carries the same zero as a crop that genuinely moved. The recorder knows
+     * which of the two it wrote: it sets the flag when a measurement exists and the share is below the bar, and its
+     * own comment says a crop that moved answers 0 on purpose (AnchorReading:92 reads `share >= 0f && share < min`).
+     * So a measured zero is fragile and the number says it is not, which is the one state where the run presses
+     * confidently on a control that has already slid away.
+     *
+     * The flag alone is not enough either: the recorder also stores it when the anchor came back null, and honouring
+     * that would send every step taught without a measurement down the agreeing-look path for ever. [measured] is
+     * the fact that separates them - true when either share is above zero.
+     */
+    fun fragileVerdict(share: Float, flagged: Boolean, measured: Boolean): Boolean =
+        (measured && flagged) || taughtFragile(share)
     /**
      * What a placement has to score on the edge route to be worth proposing.
      *

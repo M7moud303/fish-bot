@@ -194,7 +194,16 @@ data class FlowStep(
      * decides the word: a defaulted declaration is reported as an observation, so a control that
      * legitimately does not repaint under the finger never reads as a row that has stopped working.
      */
-    val effectDefaulted: Boolean = false
+    val effectDefaulted: Boolean = false,
+    /**
+     * The recorder's own verdict on this picture, from the teach that measured it.
+     *
+     * It is not the same fact as [stable]: a measured zero is fragile - a crop that genuinely moved answers 0 on
+     * purpose - and [MatchThreshold.taughtFragile] reads zero as "not measured", because a step written before
+     * stability was kept, or one whose anchor came back null, carries the same zero. The runner had no flag to tell
+     * the two apart at all until now; the store wrote it and no reader asked.
+     */
+    val fragile: Boolean = false
 )
 
 /**

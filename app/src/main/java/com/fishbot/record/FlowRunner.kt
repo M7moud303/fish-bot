@@ -3856,8 +3856,13 @@ class FlowRunner(
                     seen, lastSeen, threshold, settle, marginalLooks,
                     // The near pair: this decides whether the press waits for an agreeing look, and that
                     // rule was tuned on a pair one frame apart. The wide share is the page's sentence.
-                    taughtFragile = MatchThreshold.taughtFragile(
-                        if (step.stableNear > 0f) step.stableNear else step.stable
+                    // The share, plus the recorder's own flag for the one case the share cannot state: a measured
+                    // zero, which the number reads as "not measured" and the recorder wrote as fragile. A step with
+                    // no measurement at all stays on today's behaviour rather than taking a slow path it cannot need.
+                    taughtFragile = MatchThreshold.fragileVerdict(
+                        if (step.stableNear > 0f) step.stableNear else step.stable,
+                        step.fragile,
+                        step.stableNear > 0f || step.stable > 0f
                     ),
                     // The phone's own rate, the number the press budget and the resume settle already
                     // read: a window written for two frame gaps is false on a phone at one frame a second.
