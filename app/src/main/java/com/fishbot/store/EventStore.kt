@@ -293,14 +293,45 @@ object EventStore {
     private fun dated(context: Context, run: LastRun): LastRun =
         if (run.v.isNotBlank()) run else run.copy(v = RunLedger.buildTag(context))
 
+    /**
+     * Whether this event id is the play half of a row he started by hand.
+     *
+     * A hand-started row queues two events - the doorway and what is inside - and both finish through the same
+     * per-event block, each building its own LastRun. Both wrote it to one key, so the record every reader sees was
+     * whichever half finished last: on a row with a play side, the play half's count overwrote the doorway's, and
+     * RowVerdict, the page's runTotal and the report's stopped-or-finished all read the play side's numbers against
+     * the path's step count printed beside them.
+     */
+    fun isPlayHalf(eventId: String): Boolean = eventId.startsWith("rowplay:")
+
+    /**
+     * The key one event's last run is written under.
+     *
+     * The path half keeps `lastRun`, which is the row's own record: the row is the doorway, and every reader of a
+     * row's last run wants that one. The play half keeps its own under `lastRunPlay` rather than losing it - one
+     * press is two events and each of them did run.
+     */
+    fun lastRunKey(eventId: String): String = if (isPlayHalf(eventId)) "lastRunPlay" else "lastRun"
+
+    /**
+     * Whether this event's finish counts as one run of the row.
+     *
+     * One press is one run. The counters moved per half, so a single press on a row with a play side added two to
+     * «شغّل N مرة», to ok/failed and to the day's finished events.
+     */
+    fun countsRun(eventId: String): Boolean = !isPlayHalf(eventId)
+
     /** A run that worked: the event earns trust and keeps the score of how often it does. */
     fun noteSuccess(context: Context, eventId: String, lastRun: LastRun? = null) {
         update(context, eventId) { json ->
             val stats = json.optJSONObject("stats") ?: JSONObject()
-            stats.put("runs", stats.optInt("runs") + 1)
-            stats.put("ok", stats.optInt("ok") + 1)
-            // A run that worked breaks the streak, so one bad evening does not bench a good event.
-            stats.put("streak", 0)
+            // One press is one run: the play half does not count, or a hand-started row added two to every number.
+            if (countsRun(eventId)) {
+                stats.put("runs", stats.optInt("runs") + 1)
+                stats.put("ok", stats.optInt("ok") + 1)
+                // A run that worked breaks the streak, so one bad evening does not bench a good event.
+                stats.put("streak", 0)
+            }
             json.put("stats", stats)
             // And it clears the last stop, so an old reason never sits under a row that just worked.
             json.put("state", OK)
@@ -314,7 +345,7 @@ object EventStore {
             json.remove("reviewedAt")
             // A run that finished leaves what it did, and the reason it once stopped goes with it.
             if (lastRun != null) {
-                json.put("lastRun", dated(context, lastRun).toJson())
+                json.put(lastRunKey(eventId), dated(context, lastRun).toJson())
                 // When it ran, on the stats object, which is where the report reads it from. Nothing wrote
                 // this key, so every row printed "last none", the day's run and finished counts were always
                 // zero, and a row interrupted once showed the marker for ever.
@@ -349,9 +380,13 @@ object EventStore {
         update(context, eventId) { json ->
             if (counts) {
                 val stats = json.optJSONObject("stats") ?: JSONObject()
-                stats.put("runs", stats.optInt("runs") + 1)
-                stats.put("failed", stats.optInt("failed") + 1)
-                stats.put("streak", stats.optInt("streak") + 1)
+                // The play half's stop is still the row failing - the state, the reason and the date below are
+                // written for it - but it is not a second run of the row.
+                if (countsRun(eventId)) {
+                    stats.put("runs", stats.optInt("runs") + 1)
+                    stats.put("failed", stats.optInt("failed") + 1)
+                    stats.put("streak", stats.optInt("streak") + 1)
+                }
                 json.put("stats", stats)
                 json.put("state", REVIEW)
                 json.put("reviewReason", reason)
@@ -376,7 +411,7 @@ object EventStore {
             // Written through the same lock as the stats, so it can never race a teach landing on
             // the row and put an old list of steps back over it.
             if (lastRun != null) {
-                json.put("lastRun", dated(context, lastRun).toJson())
+                json.put(lastRunKey(eventId), dated(context, lastRun).toJson())
                 // The same key noteSuccess writes, for the same reason: the report reads the row's last run
                 // from stats.lastRunAt, and nothing wrote it.
                 val statsNow = json.optJSONObject("stats") ?: JSONObject()

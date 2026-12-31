@@ -2066,6 +2066,17 @@ class FlowRunner(
      * deadline in this file, so a clock correction mid-run cannot turn into a negative or an invented
      * number.
      */
+    /**
+     * Whether this event's finish is the press's finish, for the day's count.
+     *
+     * A hand-started row queues the doorway and what is inside, and both finish: counted per event, one press added
+     * two to the day. Counted on the half that is the row itself - or on the play half when the row has no path at
+     * all, so a play-only row still counts once.
+     */
+    private fun countsPress(event: FlowEvent): Boolean =
+        com.fishbot.store.EventStore.countsRun(event.id) ||
+            flow.events.none { com.fishbot.store.EventStore.countsRun(it.id) }
+
     private fun lastRun(
         event: FlowEvent,
         why: String,
@@ -3046,7 +3057,7 @@ class FlowRunner(
             // Under the account this run is playing for, not the active one: the resolver can switch
             // the active account mid-run, and the count landed on the account that did not play while
             // the ledger lines and the day's marks named the one that did.
-            PlayBudget.addFinishedEvent(context, state.accountId)
+            if (countsPress(event)) PlayBudget.addFinishedEvent(context, state.accountId)
             // The run is written to the row, and only the run: counts = false leaves every stat, the
             // streak and the review state alone, because a run that walked past steps is neither a
             // success nor a failure. Without it the card printed the run before this one, so a run that
@@ -3076,7 +3087,7 @@ class FlowRunner(
             // Under the account this run is playing for, not the active one: the resolver can switch
             // the active account mid-run, and the count landed on the account that did not play while
             // the ledger lines and the day's marks named the one that did.
-            PlayBudget.addFinishedEvent(context, state.accountId)
+            if (countsPress(event)) PlayBudget.addFinishedEvent(context, state.accountId)
             log("خلص ${event.name} ✅")
         }
         // The rehearsal was this event's alone: the next event decides for itself.
