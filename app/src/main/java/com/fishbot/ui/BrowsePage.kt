@@ -2112,12 +2112,17 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                     com.fishbot.record.MatchThreshold.taught(o.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP))
                 }
                 current[id] = taught
-                // And the wait the run actually gives this step, from the same three numbers readStep resolves:
+                // And the wait the run actually gives this step, from the same numbers readStep resolves:
                 // it is half the late-timeout floor, and a step that never hit has no other half.
+                // The pause is one of those numbers now: WaitBudget's window is measured on the tap base, so a
+                // learned wait of 27s on a 14s step with a 6s pause is in force - and read without the pause this
+                // clamped it back to 21s, so the review's floor was 12.6s where the run's own history uses 16.2s and
+                // it called timeouts late that the run had not waited out.
                 budget[id] = com.fishbot.learn.WaitBudget.effectiveFor(
                     o.optLong("timeoutMs", 15000L),
                     o.optLong("waitMs", 0L),
-                    o.optLong("timeoutOverrideMs", 0L)
+                    o.optLong("timeoutOverrideMs", 0L),
+                    o.optInt("waitedMs", 0)
                 )
             }
         }

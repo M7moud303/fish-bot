@@ -994,7 +994,11 @@ object EventRows {
                 val waited = com.fishbot.learn.WaitBudget.effectiveFor(
                     taughtMs = o.optLong("timeoutMs", 0L),
                     learnedMs = o.optLong("waitMs", 0L),
-                    overrideMs = o.optLong("timeoutOverrideMs", 0L)
+                    overrideMs = o.optLong("timeoutOverrideMs", 0L),
+                    // The pause, because the window is measured on the tap base: read without it this clamped a
+                    // learned wait of 27s on a 14s step with a 6s pause back to 21s, so his number was compared with
+                    // a figure the run does not use - and a step whose learned wait is in force had it dropped.
+                    waitedMs = o.optInt("waitedMs", 0)
                 )
                 if (ms <= waited) o.remove("waitMs")
                 o.put("timeoutOverrideMs", ms)
