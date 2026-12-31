@@ -875,6 +875,13 @@ class BubbleService : Service() {
             showScrim(wm)
         }
         relayoutPanel()
+        // Both halves of what this fold changed go out together: the dim is gone and the panel is now the bar's
+        // height, and the map the tap path reads had neither. The publish at expand wrote scrim = true, so the
+        // guard's first line answered "panel" for the rest of the panel's life - every press refused with «لوحة
+        // التحكم في نص الدوسة» - and the panel rect was still the full-height one, so a press where the rows used
+        // to be was refused too. The fold exists so the panel can stay open over the game without covering it,
+        // and it was the one control that guaranteed nothing got through.
+        publishGeometry()
     }
 
     /** Re-measures the panel after the body folds and keeps it inside the screen. */

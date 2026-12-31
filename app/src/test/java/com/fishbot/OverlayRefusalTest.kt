@@ -28,6 +28,27 @@ class OverlayRefusalTest {
         AppOverlay.clear()
     }
 
+    /**
+     * The chevron that folds the rows: the dim goes with them and the panel becomes the bar's height.
+     *
+     * Both facts have to reach the map in one publish. The publish at expand wrote `scrim = true`, and the guard
+     * answers "panel" for a live scrim before it looks at any rectangle - so a fold that changed the panel and the
+     * dim but not the map left every press refused with «لوحة التحكم في نص الدوسة», on the one control whose whole
+     * purpose is to let the game be seen and pressed under a folded panel.
+     */
+    @Test
+    fun aFoldedPanelLetsTheGameBePressedAndStillOwnsItsOwnBar() {
+        val folded = Rect(0, 500, 1080, 620)
+        // Expanded: the dim owns the whole screen, whatever is under it.
+        AppOverlay.publish(bubble, panel, scrim = true)
+        assertEquals("panel", TapGate.overlayRefusal(540f, 1200f))
+        // Folded: the dim is gone and the panel is the bar. The old full-height rect is not the panel any more.
+        AppOverlay.publish(bubble, folded, scrim = false)
+        assertNull("the game under a folded panel", TapGate.overlayRefusal(540f, 1200f))
+        assertEquals("the bar itself", "panel", TapGate.overlayRefusal(540f, 560f))
+        assertEquals("and the bubble is still the bubble", "bubble", TapGate.overlayRefusal(150f, 250f))
+    }
+
     @Test
     fun nothingPublishedMeansNothingInTheWay() {
         assertNull("no window of ours, nothing to refuse", TapGate.overlayRefusal(150f, 250f))
