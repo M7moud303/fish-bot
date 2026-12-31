@@ -58,7 +58,13 @@ class BubbleService : Service() {
     private var panelParams: WindowManager.LayoutParams? = null
     private var scrim: View? = null // kept only so older panels can still be torn down
 
-    /** Read back by the harness: the geometry the panel window was actually given. */
+    /**
+     * The geometry the panel window was actually given, written to the log wherever it changes.
+     *
+     * It used to be set and read by nobody - no SafetyLog, no log(), no page - so the AT_MOST fault that sized the
+     * panel to the screen and a correct measure were the same thing to him, and the one number that settles this seam
+     * never left the process. It follows the window now: both the open and every relayout that moves it write it.
+     */
     @JvmField
     var lastPanelGeometry: String = ""
 
@@ -646,6 +652,7 @@ class BubbleService : Service() {
         // The numbers the window really gets, so they can be read back instead of guessed.
         lastPanelGeometry = "panel=${panelW}x$panelH at ($px,$py) " +
             "bubble=${bp.width}x${bp.height} at (${bp.x},${bp.y}) screen=${screenW}x$screenH"
+        com.fishbot.safety.SafetyLog.write(this, "panel: $lastPanelGeometry")
         panel = p
         panelParams = pp
         expanded = true
@@ -918,6 +925,11 @@ class BubbleService : Service() {
         pp.height = height
         pp.y = max(dp(8), min(pp.y, screenH - height - dp(8)))
         runCatching { wm.updateViewLayout(v, pp) }
+        // The window really moved, so the line follows it: this is the number that says whether the panel is the rows
+        // or the screen, and it is worth nothing if it only records the open. Not per tick - the early return above
+        // means this runs only when the length changed.
+        lastPanelGeometry = "panel=${width}x$height at (${pp.x},${pp.y}) relayout screen=${screenH}"
+        com.fishbot.safety.SafetyLog.write(this, "panel: $lastPanelGeometry")
         // The press path reads where our windows are to keep the bot's press off them: a rect that moved without
         // being published is a press refused over the panel's old shape, or one let through its new one.
         publishGeometry()
