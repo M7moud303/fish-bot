@@ -23,22 +23,23 @@ class HoldPolicyTest {
         // The failure count benches a broken row after three; a lockout on top of it only delays the retry
         // the count exists to make happen, and leaves him watching a bot that does nothing about it.
         assertEquals(0L, HoldPolicy.holdFor(finishedAt = 0L, lastRunAt = 5_000L))
-        // A run that failed after the finish is that failed run, not the finish.
+        // A run he started after the finish is that run, not the finish.
         assertEquals(0L, HoldPolicy.holdFor(finishedAt = 1_000L, lastRunAt = 21_000L))
     }
 
     @Test
-    fun aCleanFinishWhoseStampIsAFewMillisecondsLaterStillHolds() {
-        // lastRunAt is written when the result is recorded, and markFinished runs first: the finish is a few
-        // milliseconds EARLIER than the last run on every clean finish. A strict comparison answered "not this run"
-        // and the hold never fired at all.
+    fun aCleanFinishIsHeldAndARunHeStartsAfterItIsNot() {
+        // lastRunAt is the app's record of when it handed the event to a run - notePlayed from nextEvent - so on a
+        // clean finish it is strictly earlier than the finish. No tolerance is needed, and one would be harmful: a
+        // run he starts a second after a finish is a different run, and it is not held by the finish's half hour.
         val finishedAt = 1_000_000L
-        assertEquals(HoldPolicy.AFTER_DONE_MS, HoldPolicy.holdFor(finishedAt, finishedAt + 3))
-        assertEquals(finishedAt, HoldPolicy.held(finishedAt, finishedAt + 3).from)
-        // And a failed run twenty seconds later is its own run: he watched a row finish and tried it again, which is
-        // the ordinary sequence, and holding it for the half hour would tell him to wait after a run that failed.
-        assertEquals(HoldPolicy.AFTER_OTHER_MS, HoldPolicy.holdFor(finishedAt, finishedAt + 20_000))
-        assertEquals(finishedAt + 20_000, HoldPolicy.held(finishedAt, finishedAt + 20_000).from)
+        assertEquals(HoldPolicy.AFTER_DONE_MS, HoldPolicy.holdFor(finishedAt, finishedAt - 25 * 60_000L))
+        assertEquals(finishedAt, HoldPolicy.held(finishedAt, finishedAt - 25 * 60_000L).from)
+        // Started a second after the finish: that is its own run, held for nothing, measured from itself.
+        assertEquals(HoldPolicy.AFTER_OTHER_MS, HoldPolicy.holdFor(finishedAt, finishedAt + 1_000L))
+        assertEquals(finishedAt + 1_000L, HoldPolicy.held(finishedAt, finishedAt + 1_000L).from)
+        // And the boundary: a finish and a stamp in the same millisecond are that run.
+        assertEquals(HoldPolicy.AFTER_DONE_MS, HoldPolicy.holdFor(finishedAt, finishedAt))
     }
 
     @Test

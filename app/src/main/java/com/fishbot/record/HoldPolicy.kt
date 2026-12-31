@@ -31,24 +31,6 @@ object HoldPolicy {
      * just failed.
      */
     const val AFTER_OTHER_MS = 0L
-
-    /**
-     * How far apart two stamps may be and still be the same run's.
-     *
-     * [lastRunAt] is not the run's start: it is written when the result is recorded (EventStore.noteSuccess and
-     * noteFailure), and on the clean-finish path markFinished runs first - so finishedAt is a few milliseconds
-     * BEFORE lastRunAt, and a strict `finishedAt >= lastRunAt` held only when both landed in the same millisecond.
-     * Every clean finish therefore answered AFTER_OTHER_MS and the next scan in the same run offered the event again,
-     * which is the one thing the hold exists to stop.
-     *
-     * The tolerance is five seconds, not a minute: noteFailure writes the same stamp, and only markFinished writes
-     * finishedAt - so an event that finished and was then pressed by hand and failed twenty seconds later is the
-     * ordinary sequence, and a minute of tolerance held that row for the half hour as if it had succeeded, telling
-     * him to wait after a run that failed. The stamps above are milliseconds apart, so anything under the shortest
-     * real failed run - a press, a settle, a rank - is safe.
-     */
-    const val SAME_RUN_MS = 5_000L
-
     /**
      * The hold for an event, from the row's own record rather than the day's word.
      *
@@ -60,9 +42,17 @@ object HoldPolicy {
     fun holdFor(finishedAt: Long, lastRunAt: Long): Long =
         if (isSameRun(finishedAt, lastRunAt)) AFTER_DONE_MS else AFTER_OTHER_MS
 
-    /** Whether a finish and a last run are the same run, within [SAME_RUN_MS]. */
+    /**
+     * Whether a finish belongs to the run the caller is being held away from.
+     *
+     * [lastRunAt] here is not the result stamp: it is the app's record of when it last handed this event to a run
+     * ([com.fishbot.record.FlowState.playedAt], written by notePlayed from nextEvent), so on a clean finish it is
+     * strictly EARLIER than the finish - the run started, then ended. The comparison is therefore plain, and it
+     * needs no tolerance: a finish at or after that stamp is the run being held away from, and a run he starts after
+     * a finish has a stamp after it, which is a different run and is not held by the finish's half hour.
+     */
     fun isSameRun(finishedAt: Long, lastRunAt: Long): Boolean =
-        finishedAt > 0 && finishedAt > lastRunAt - SAME_RUN_MS
+        finishedAt > 0 && finishedAt >= lastRunAt
 
     /**
      * A hold and the moment it is measured from.
