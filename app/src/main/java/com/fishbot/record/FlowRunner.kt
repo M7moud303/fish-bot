@@ -4311,44 +4311,16 @@ class FlowRunner(
                     } else {
                         // A gold-ticket refusal is not this event failing: it stops the run and
                         // says so, and the row is not counted towards being benched.
-                        val refusedFor = TapGate.refusedFor()
-                        if (refusedFor == TapGate.PURCHASE) {
-                            // A purchase confirm, not the ticket button. Refusing is the same act; the
-                            // sentence is not - telling him to wait for tickets to run out sends him to
-                            // wait for something that never happens.
-                            abort(StopWhy.PURCHASE)
-                        } else if (refusedFor == TapGate.TICKET) {
-                            // The count beside the sentence: the guard's own count is on the run's end
-                            // line, and this is the place he reads what it last said. One refusal keeps
-                            // the sentence it always had.
+                        // The words, and the one decision they lead to: stopForRefusal holds the
+                        // whole table, unchanged and in the same order, and is tested on its own. The
+                        // ticket sentence is the only one the runner still shapes, because it carries
+                        // the guard's count beside it - the number he reads where he reads what it last
+                        // said.
+                        val why = stopForRefusal(TapGate.refusedFor(), TapGate.lastTapRefusal)
+                        if (why == StopWhy.TICKETS) {
                             abort(TapGate.refusalLine(StopWhy.TICKETS.line(), TapGate.ticketRefusals))
-                        } else if (refusedFor == TapGate.AUTOPILOT) {
-                            // The switch is off, not the button. This used to fall into the ticket
-                            // sentence: the run ended saying «زرار ممنوع» while the log beside it said
-                            // "gesture refused: autopilot is off".
-                            abort(StopWhy.AUTOPILOT_OFF)
-                        } else if (refusedFor == TapRule.Verdict.BUBBLE.refusal) {
-                            // The bubble was over the press, and that is his own control: the line names it
-                            // and says to move it. This used to fall into the generic refusal, which sent
-                            // him to the accessibility settings for a bubble sitting on a button.
-                            abort(StopWhy.BUBBLE_OVER)
-                        } else if (refusedFor == TapRule.Verdict.PANEL.refusal) {
-                            abort(StopWhy.PANEL_OVER)
-                        } else if (refusedFor == TapGate.NOT_TAKEN) {
-                            // The press left the app and Android would not take it. Its own sentence:
-                            // the generic one blames the app for what the phone did.
-                            abort(StopWhy.DISPATCH_REFUSED)
-                        } else if (refusedFor.isNotBlank()) {
-                            // Every other word - monitor, no run - is not the ticket button either. The
-                            // generic refusal tells the truth without naming a cause the app cannot see.
-                            abort(StopWhy.TAP_REFUSED)
-                        } else if (TapGate.lastTapRefusal == "foreground") {
-                            // The press was refused because the game was not the app in front. That is
-                            // the world, not a broken tap: the reason says so, and the event is not
-                            // blamed for it.
-                            abort(StopWhy.WORLD_GONE)
                         } else {
-                            abort(StopWhy.TAP_REFUSED)
+                            abort(why)
                         }
                     }
                 }
