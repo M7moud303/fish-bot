@@ -24,7 +24,7 @@ class StepClockTest {
         // The budget runs out twelve seconds after the tap that started the pause, not twelve after the clock did:
         // the pause is already inside the timeout the teach stored (waited + 8s), and granting it again held the
         // run for sixteen seconds from the previous tap while every line said twelve.
-        val deadline = StepClock.deadlineOf(started, lastTap, 4_000, 12_000L)
+        val deadline = StepClock.deadlineOf(started, lastTap, 4_000, 12_000L, pauseInside = true)
         assertEquals(13_000L, deadline)
         assertFalse(StepClock.expiredAt(12_999L, deadline))
         assertTrue(StepClock.expiredAt(13_000L, deadline))
@@ -39,16 +39,16 @@ class StepClockTest {
         val started = StepClock.startsAt(2_000L, lastTap, 6_000)
         assertEquals(7_000L, started)
         val budget = 14_000L
-        val deadline = StepClock.deadlineOf(started, lastTap, 6_000, budget)
+        val deadline = StepClock.deadlineOf(started, lastTap, 6_000, budget, pauseInside = true)
         assertTrue(StepClock.expiredAt(15_000L, deadline))
         assertFalse(StepClock.expiredAt(14_999L, deadline))
         // And a step reached long after the last tap has already waited its pause: its budget starts now.
         val late = StepClock.startsAt(61_000L, lastTap, 6_000)
         assertEquals(61_000L, late)
-        assertEquals(75_000L, StepClock.deadlineOf(late, lastTap, 6_000, budget))
+        assertEquals(75_000L, StepClock.deadlineOf(late, lastTap, 6_000, budget, pauseInside = true))
         // A step with no pause, and a clock that never started, are unchanged.
-        assertEquals(2_000L + 14_000L, StepClock.deadlineOf(2_000L, 1_000L, 0, budget))
-        assertEquals(0L, StepClock.deadlineOf(0L, 1_000L, 6_000, budget))
+        assertEquals(2_000L + 14_000L, StepClock.deadlineOf(2_000L, 1_000L, 0, budget, pauseInside = true))
+        assertEquals(0L, StepClock.deadlineOf(0L, 1_000L, 6_000, budget, pauseInside = true))
         assertFalse(StepClock.expiredAt(1_000_000L, 0L))
     }
 
@@ -67,6 +67,53 @@ class StepClockTest {
         // A step reached a minute after the previous tap has already waited far longer than the pause.
         val started = StepClock.startsAt(61_000L, 1_000L, 4_000)
         assertEquals(61_000L, started)
+    }
+
+    @Test
+    fun theBudgetStartsWhereTheDeadlineIsMeasuredFrom() {
+        // The deadline and the half-time that opens the full size search are two halves of one budget, so both read
+        // the same moment. The elapsed from the clock's start is short by the pause, and the two halves disagreed by
+        // exactly that much: a 6s pause with a 14s budget opened the search one second before the step died, and an
+        // 8s pause never opened it at all.
+        val lastTap = 1_000L
+        val started = StepClock.startsAt(2_000L, lastTap, 8_000)
+        assertEquals(9_000L, started)
+        val from = StepClock.budgetStart(started, lastTap, 8_000, pauseInside = true)
+        assertEquals(lastTap, from)
+        val budget = 14_000L
+        // Seven seconds after the previous tap is half the budget: the search opens there.
+        assertEquals(7_000L, StepClock.elapsed(8_000L, from))
+        assertEquals(7_000L, StepClock.elapsed(8_000L, from))
+        assertTrue(
+            "the step is still alive at the half-time",
+            !StepClock.expiredAt(8_000L, StepClock.deadlineOf(started, lastTap, 8_000, budget, pauseInside = true))
+        )
+        // A step reached long after the last tap has already waited its pause: the budget starts at the clock.
+        val late = StepClock.startsAt(61_000L, lastTap, 8_000)
+        assertEquals(late, StepClock.budgetStart(late, lastTap, 8_000, pauseInside = true))
+        // A step with no pause, and a clock that never started.
+        assertEquals(2_000L, StepClock.budgetStart(2_000L, lastTap, 0, pauseInside = true))
+        assertEquals(0L, StepClock.budgetStart(0L, lastTap, 8_000, pauseInside = true))
+    }
+
+    @Test
+    fun onlyTheTaughtNumberHasThePauseInsideIt() {
+        // The teach stores waited + 8s, so the taught number contains the pause. His own number is the time the step is
+        // given to appear, and a learned wait is measured from the clock's start - taking the pause out of those gave a
+        // step less search than its own page promised, and at the floor a guaranteed timeout on a row that was fine.
+        val lastTap = 10_000L
+        val pause = 6_000
+        val started = StepClock.startsAt(11_000L, lastTap, pause)
+        assertEquals(16_000L, started)
+        // Taught: the pause is inside the 14000, so the step dies 14000 after the tap.
+        assertEquals(24_000L, StepClock.deadlineOf(started, lastTap, pause, 14_000L, pauseInside = true))
+        // His own 10 seconds: the pause is not inside it, so it gets its full ten after the pause.
+        assertEquals(26_000L, StepClock.deadlineOf(started, lastTap, pause, 10_000L, pauseInside = false))
+        // A learned 21 seconds, the same.
+        assertEquals(37_000L, StepClock.deadlineOf(started, lastTap, pause, 21_000L, pauseInside = false))
+        // And the full-search base follows the same flag.
+        assertEquals(lastTap, StepClock.budgetStart(started, lastTap, pause, pauseInside = true))
+        assertEquals(started, StepClock.budgetStart(started, lastTap, pause, pauseInside = false))
     }
 
     @Test

@@ -62,13 +62,34 @@ object StepClock {
      * only when there was no pause left to wait, which is a step reached long after the last tap: it has already
      * waited.
      */
-    fun deadlineOf(startedAt: Long, lastTapAt: Long, waitedMs: Int, timeoutMs: Long): Long {
+    fun deadlineOf(
+        startedAt: Long,
+        lastTapAt: Long,
+        waitedMs: Int,
+        timeoutMs: Long,
+        pauseInside: Boolean
+    ): Long {
+        val from = budgetStart(startedAt, lastTapAt, waitedMs, pauseInside)
+        return if (from > 0L) from + timeoutMs else 0L
+    }
+
+    /**
+     * The moment the budget is measured from, and the one number every reader of it has to use.
+     *
+     * The deadline and the half-time that opens the full size search are two halves of one budget: read from different
+     * moments they disagree by exactly the pause - a 6s pause with a 14s budget opened the full search one second
+     * before the step died, and an 8s pause never opened it at all.
+     */
+    fun budgetStart(startedAt: Long, lastTapAt: Long, waitedMs: Int, pauseInside: Boolean): Long {
         if (startedAt <= 0L) return 0L
         // The pause was still ahead when the step was reached exactly when the clock starts at its end. A step reached
         // after it has already waited, so its budget starts at the clock's own start.
         val waited = waitedMs > 0 && lastTapAt > 0L && startedAt == lastTapAt + waitedMs
-        val from = if (waited) lastTapAt else startedAt
-        return from + timeoutMs
+        // [pauseInside] is whether the budget itself contains the pause. Only the taught number does: the teach stores
+        // waited + 8s, while his own number is what the dialog calls the time the step is given to appear and a learned
+        // wait is measured from the clock's start - taking the pause out of those gave a step less search than its page
+        // promised, and at the floor it gave a guaranteed timeout on a row that was fine.
+        return if (pauseInside && waited) lastTapAt else startedAt
     }
 
     /** True once the budget [deadlineOf] named has run out. Zero is a clock that never started. */
