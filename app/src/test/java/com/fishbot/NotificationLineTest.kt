@@ -36,6 +36,18 @@ class NotificationLineTest {
     }
 
     @Test
+    fun aTeachInProgressSaysWhatItIsRecording() {
+        // Nothing posted on the teach path, so through a whole teach the shade carried the last run's sentence while
+        // the page held the true line - and the shade is the only surface he has with the game in front.
+        val teach = "● بسجّل الحدث · آخر لمسة: مش بتوصل"
+        assertEquals(teach, NotificationLine.of("خلص …", "الحدث • خطوة 2 من 4", "وقفت: خلص", recording = teach))
+        // A paused teach is not recording, so the pause is the answer.
+        assertEquals(NotificationLine.PAUSED, NotificationLine.of("", "", "", paused = true, recording = teach))
+        // And with nothing recording the three lines answer as they did.
+        assertEquals("الحدث • خطوة 2 من 4", NotificationLine.of("", "الحدث • خطوة 2 من 4", "", recording = ""))
+    }
+
+    @Test
     fun theStopLineIsLastBeforeTheGenericWords() {
         assertEquals("وقف من قبله", NotificationLine.of("", "", "وقف من قبله"))
         assertEquals(NotificationLine.GENERIC, NotificationLine.of("", "", ""))

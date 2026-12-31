@@ -400,6 +400,11 @@ class CaptureService : Service() {
             runCatching { EventRecorder.cancel() }
             runCatching { AutoRecord.cancelModeRecord() }
             runCatching { LiveStatus.onRecordingStopped() }
+            // And the shade drops the teach's line with it. Without this the notification keeps «● بسجّل …» after
+            // the session is over - the same staleness as before, only the other way round - because nothing else
+            // posts until a run starts or the service ends. Forced: the throttle is for a run rewriting its line
+            // per frame, and this is the last word on a session.
+            runCatching { activeService?.postStatus(force = true) }
         }
 
         /**
@@ -2278,6 +2283,11 @@ class CaptureService : Service() {
                 if (bmp.width > 0) screenSizeCached().first.toFloat() / bmp.width else 1f,
                 if (bmp.height > 0) screenSizeCached().second.toFloat() / bmp.height else 0f
             )
+            // And the shade is told. Nothing on the teach path posted before this: the notification was written by
+            // four callers, none of them a teach, so through a whole session it carried the last run's sentence - or
+            // «بيلتقط الشاشة» if the service started on one - while the page held the true line. The one-second and
+            // same-text guards in postStatus keep a per-frame call to one post per change.
+            postStatus()
             // Nothing the runner does can be right on a screen that is not the game. Every step search over
             // another app's screen is a full sweep that cannot match, and that is the app's own measured
             // cost for a frame - one core busy while the status still says it is running. So the search is
@@ -3657,7 +3667,11 @@ class CaptureService : Service() {
             // writes ModeRun.status, so during an autopilot run the shade said «بيلتقط الشاشة» whatever the bot was
             // doing. The stop line is last: it is kept for a door that closed a run without a sentence, and during
             // a run it can still hold the previous run's.
-            NotificationLine.of(ModeRun.status, flowStatus, stopLine, paused = paused)
+            NotificationLine.of(
+                ModeRun.status, flowStatus, stopLine,
+                paused = paused,
+                recording = com.fishbot.record.LiveStatus.recordingLine()
+            )
         } catch (e: Throwable) {
             return
         }

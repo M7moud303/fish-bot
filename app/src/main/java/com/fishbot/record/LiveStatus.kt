@@ -228,23 +228,43 @@ object LiveStatus {
         "● الالتقاط موقوف مؤقتًا — الصور مش بتتحفظ. رجّعه من «استئناف» في الفقاعة، " +
             "أو من مفتاح «تسجيل الصور» هنا"
 
+    /**
+     * Whether his taps arrive, in one sentence - the half of [lines] that answers "is it stuck".
+     *
+     * Split out because the notification needs it too: the shade is the only surface he sees with the game in front
+     * and the bubble off, and «آخر لمسة: مش بتوصل» was built for the page and never reached it.
+     */
+    private fun touchLine(): String = when {
+        // Nothing has arrived yet - which for the first seconds of a session is the normal
+        // state, not a fault: a teach begins with his tap on the app's own control. Saying
+        // "not arriving" before anything was expected is how a line teaches him to ignore it.
+        lastTouchAt == 0L && android.os.SystemClock.elapsedRealtime() - recordingSince < FIRST_TOUCH_GRACE_MS ->
+            "آخر لمسة: بستنى أول لمسة"
+        lastTouchAt == 0L -> "آخر لمسة: مش بتوصل"
+        lastStepAt >= lastTouchAt -> "آخر لمسة: اتشافت — اتسجل منها خطوة"
+        lastRefusal.isNotEmpty() -> "آخر لمسة: اتشافت — مفيش خطوة: $lastRefusal"
+        else -> "آخر لمسة: اتشافت ($lastTouchSignal) — لسه مفيش خطوة"
+    }
+
+    /**
+     * What the notification says while a teach is recording: what is being recorded, and whether taps arrive.
+     *
+     * Empty when nothing is recording, so the shade falls back to the run's own lines. The two halves are one
+     * sentence because the shade answers one question - what is it doing, and is it stuck - and a teach was the one
+     * state where it answered neither: nothing posted on the teach path, so it carried the last run's sentence or
+     * «بيلتقط الشاشة» through the whole session.
+     */
+    fun recordingLine(): String {
+        if (recordingSince == 0L) return ""
+        return header(withImages, automatic, AutoRecord.recordingName) + " · " + touchLine()
+    }
+
     /** Two short lines, or empty while nothing has been observed yet. */
     fun lines(): String {
         val parts = ArrayList<String>(4)
         if (recordingSince > 0L) {
             parts.add(header(withImages, automatic, AutoRecord.recordingName))
-            val touch = when {
-                // Nothing has arrived yet - which for the first seconds of a session is the normal
-                // state, not a fault: a teach begins with his tap on the app's own control. Saying
-                // "not arriving" before anything was expected is how a line teaches him to ignore it.
-                lastTouchAt == 0L && android.os.SystemClock.elapsedRealtime() - recordingSince < FIRST_TOUCH_GRACE_MS ->
-                    "آخر لمسة: بستنى أول لمسة"
-                lastTouchAt == 0L -> "آخر لمسة: مش بتوصل"
-                lastStepAt >= lastTouchAt -> "آخر لمسة: اتشافت — اتسجل منها خطوة"
-                lastRefusal.isNotEmpty() -> "آخر لمسة: اتشافت — مفيش خطوة: $lastRefusal"
-                else -> "آخر لمسة: اتشافت ($lastTouchSignal) — لسه مفيش خطوة"
-            }
-            parts.add(touch)
+            parts.add(touchLine())
             // The other half of the pictures count. A session that processed frames and saved none read as
             // «838 لقطة» beside «0 صور» with nothing saying why; the saves it dropped because the phone was
             // behind were counted and never shown. Said beside the count, and only when there is one.

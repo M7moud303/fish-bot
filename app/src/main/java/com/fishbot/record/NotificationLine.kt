@@ -36,8 +36,22 @@ object NotificationLine {
      */
     const val PAUSED = "موقوف مؤقتًا — مفيش صور"
 
-    fun of(mode: String, flow: String, stop: String, paused: Boolean = false): String {
+    /**
+     * [recording] is the teach's own line, from LiveStatus: what is being recorded and whether his taps arrive.
+     *
+     * It outranks the three lines for the same reason the pause does - none of the three is about a teach, so during
+     * one the shade carried the last run's sentence - and it sits under the pause, because a paused teach is not
+     * recording either.
+     */
+    fun of(
+        mode: String,
+        flow: String,
+        stop: String,
+        paused: Boolean = false,
+        recording: String = ""
+    ): String {
         if (paused) return PAUSED
+        if (recording.isNotBlank()) return recording
         return mode.ifBlank { flow }.ifBlank { stop }.ifBlank { GENERIC }
     }
 }
