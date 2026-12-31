@@ -76,7 +76,7 @@ class PageBar(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = FloatingBack.panel(host, RADIUS_DP)
-        setPadding(dp(8), dp(4), dp(8), dp(4) + insetBottom)
+        setPadding(dp(PageInset.DP), dp(4), dp(PageInset.DP), dp(4) + insetBottom)
         addView(run, LayoutParams(dp(RUN_DP), dp(RUN_DP)).apply { marginEnd = dp(6) })
         for (slot in Slot.values()) {
             val word = TextView(host).apply {
@@ -116,7 +116,7 @@ class PageBar(
         }
         if (bottom != insetBottom) {
             insetBottom = bottom
-            setPadding(dp(8), dp(4), dp(8), dp(4) + bottom)
+            setPadding(dp(PageInset.DP), dp(4), dp(PageInset.DP), dp(4) + bottom)
             post { onHeight?.invoke(currentHeightPx()) }
         }
         return insets
