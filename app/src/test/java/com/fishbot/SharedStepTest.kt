@@ -1,10 +1,13 @@
 package com.fishbot
 
 import com.fishbot.record.FlowStep
+import com.fishbot.record.MatchThreshold
 import com.fishbot.record.StepAction
 import com.fishbot.record.StepFallback
 import com.fishbot.record.withSharedPicture
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -90,5 +93,32 @@ class SharedStepTest {
         val row = rowStep(StepAction.TAP).copy(mask = "/rows/own.mask.png")
         val shared = libraryStep().copy(mask = "/library/theirs.mask.png")
         assertEquals("/library/theirs.mask.png", row.withSharedPicture(shared).mask)
+    }
+
+    @Test
+    fun theReadingsComeWithThePicture() {
+        // A row taught on something still, whose shared picture was replaced by a crop that moves. The repair
+        // writes -1/-1 and not fragile on the entry; the borrowing step has to read those, or it presses on the
+        // first match with no agreeing shot - the one state the verdict carries that the share cannot.
+        val moved = libraryStep().copy(stable = -1f, stableNear = -1f, fragile = false)
+        val merged = rowStep(StepAction.TAP)
+            .copy(stable = 0.9f, stableNear = 0.9f, fragile = true)
+            .withSharedPicture(moved)
+
+        assertEquals(-1f, merged.stable, 0f)
+        assertEquals(-1f, merged.stableNear, 0f)
+        assertEquals(false, merged.fragile)
+        // What the runner reads: nothing was measured, so nothing is fragile - no settle on the press, no «هش».
+        assertFalse(MatchThreshold.storedFragile(merged.stable, merged.stableNear, merged.fragile))
+    }
+
+    @Test
+    fun aFragileEntryMakesTheBorrowingStepFragile() {
+        // The other direction: the entry's own numbers say the control moved, and the row has to press with the
+        // agreeing shot rather than on the first match.
+        val judged = libraryStep().copy(stable = 0.9f, stableNear = 0.2f, fragile = true)
+        val merged = rowStep(StepAction.TAP).withSharedPicture(judged)
+
+        assertTrue(MatchThreshold.storedFragile(merged.stable, merged.stableNear, merged.fragile))
     }
 }

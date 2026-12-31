@@ -137,7 +137,12 @@ data class LibraryStep(
         // moving control protects only the row that taught it. Same silence as the row reader's, in
         // the second of the four doors.
         stable = stable.toFloat(),
-        stableNear = stableNear.toFloat()
+        stableNear = stableNear.toFloat(),
+        // The verdict this entry's own numbers produce, computed on read by `MatchThreshold.storedFragile`. Without
+        // this line every entry arrived at a run as not fragile whatever its readings said, because FlowStep's
+        // default is false and nothing else wrote it - so a shared step judged fragile pressed on the first match
+        // in every row that borrowed it.
+        fragile = fragile
     )
 }
 

@@ -526,7 +526,16 @@ fun FlowStep.withSharedPicture(shared: FlowStep): FlowStep = copy(
     // merge on both readers' paths. A step whose button carries a count or a timer then matched with
     // the numbers in its picture, timed out when they changed, benched the row, and sent him to
     // re-teach a step that was fine.
-    mask = shared.mask ?: mask
+    mask = shared.mask ?: mask,
+    // The readings belong to the picture, and the picture is now the library's: the stillness of the crop it was
+    // taught on, the near share beside it, and the verdict those two produce. Left as the row's own, the repair that
+    // clears them on the entry (`StepLibrary.repair` writes -1/-1 and not fragile) never reached the rows that
+    // borrow it - so a step taught on something still whose shared picture was replaced by a crop that moves still
+    // pressed on the first match with no agreeing shot, and an entry cleared to -1/-1 kept its rows fragile, waiting
+    // for a settle on every press and wearing «هش» until a run re-judged them.
+    stable = shared.stable,
+    stableNear = shared.stableNear,
+    fragile = shared.fragile
     // frameWidth and frameHeight stay the row's, and that is a trap rather than a decision: Step has
     // no field for either, so a picture borrowed from an entry taught at another capture width would
     // be searched at this row's scale. Nothing writes a shared entry from another width today, so it
