@@ -824,6 +824,12 @@ class CaptureService : Service() {
             }
             paused = true
             fps = 0.0
+            // Said in the shade, and at once. The notification is the only surface he has while the
+            // game is in front and the bubble is off, and nothing posted on a pause: it went on saying
+            // «بيلتقط الشاشة» or the last run's line for as long as the pause lasted, so the app's own
+            // control said it was capturing while it processed no frame at all. Forced, because the
+            // text throttle would drop a pause pressed within a second of a run's own line.
+            service?.postStatus(force = true)
             return true
         }
 
@@ -832,6 +838,8 @@ class CaptureService : Service() {
         fun resume(): Boolean {
             if (!running) return false
             paused = false
+            // The same line, back to what it was: the run's own sentence, or «بيلتقط الشاشة».
+            activeService?.postStatus(force = true)
             return true
         }
 
@@ -3633,19 +3641,22 @@ class CaptureService : Service() {
      * minutes posts once. A failure to post is logged and swallowed - a notification update must never
      * be able to end a run.
      */
-    private fun postStatus() {
+    private fun postStatus(force: Boolean = false) {
         val text = try {
             // The live line as well as the mode's own: the autopilot path writes flowStatus every frame and never
             // writes ModeRun.status, so during an autopilot run the shade said «بيلتقط الشاشة» whatever the bot was
             // doing. The stop line is last: it is kept for a door that closed a run without a sentence, and during
             // a run it can still hold the previous run's.
-            NotificationLine.of(ModeRun.status, flowStatus, stopLine)
+            NotificationLine.of(ModeRun.status, flowStatus, stopLine, paused = paused)
         } catch (e: Throwable) {
             return
         }
         if (text.isBlank() || text == postedStatus) return
         val now = SystemClock.elapsedRealtime()
-        if (now - postedStatusAt < 1_000L) return
+        // The throttle is for a run that rewrites its own line per frame. A state he pressed is not
+        // that: it is one line, posted once, and a second of silence after it reads as the press
+        // having done nothing.
+        if (!force && now - postedStatusAt < 1_000L) return
         postedStatusAt = now
         postedStatus = text
         try {

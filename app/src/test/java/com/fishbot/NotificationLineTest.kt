@@ -25,6 +25,17 @@ class NotificationLineTest {
     }
 
     @Test
+    fun aPausedCaptureSaysSoAndNothingElse() {
+        // He pressed pause. No frame is processed until he resumes, so none of the three lines is true -
+        // and the shade is the only surface he has while the game is in front with the bubble off.
+        assertEquals(NotificationLine.PAUSED, NotificationLine.of("وقفت: خلص", "الحدث • خطوة 2 من 4", "", paused = true))
+        assertEquals(NotificationLine.PAUSED, NotificationLine.of("", "", "", paused = true))
+        // And the state outranks the run's own sentence, because a pause cannot be live during a run:
+        // pause() refuses that, so a run's line in the shade beside a paused capture is a leftover.
+        assertEquals(NotificationLine.PAUSED, NotificationLine.of("رايح تربل", "", "", paused = true))
+    }
+
+    @Test
     fun theStopLineIsLastBeforeTheGenericWords() {
         assertEquals("وقف من قبله", NotificationLine.of("", "", "وقف من قبله"))
         assertEquals(NotificationLine.GENERIC, NotificationLine.of("", "", ""))

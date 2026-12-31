@@ -24,6 +24,20 @@ object NotificationLine {
     /** The last rung, when nothing has been said yet: the run is on and has not described itself. */
     const val GENERIC = "بيلتقط الشاشة"
 
-    fun of(mode: String, flow: String, stop: String): String =
-        mode.ifBlank { flow }.ifBlank { stop }.ifBlank { GENERIC }
+    /**
+     * He paused the capture himself: no frame is processed until he resumes it.
+     *
+     * The state outranks the three lines, and that is the one thing that is not like the others. The
+     * shade is what he reads while the game is in front with the bubble switched off - the app says so
+     * itself - and through a pause it went on saying «بيلتقط الشاشة», because none of the three lines
+     * is about the pause and nothing posted on it. So the one surface he was looking at claimed a
+     * capture that was taking no pictures, and the bubble, which says «موقوف مؤقتًا», was the only
+     * thing that disagreed.
+     */
+    const val PAUSED = "موقوف مؤقتًا — مفيش صور"
+
+    fun of(mode: String, flow: String, stop: String, paused: Boolean = false): String {
+        if (paused) return PAUSED
+        return mode.ifBlank { flow }.ifBlank { stop }.ifBlank { GENERIC }
+    }
 }
