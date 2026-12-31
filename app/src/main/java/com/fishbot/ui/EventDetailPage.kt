@@ -144,6 +144,16 @@ class EventDetailPage(
             }
         }
 
+        // What stops a purchase on this game, said once where he already is when he teaches. The bundled guard is a
+        // single image, the text layer in PopupGate reads node.text and this game draws its screens with no nodes and
+        // no words, and the "did the screen change after the press" check runs only after a press - so a purchase
+        // sheet drawn inside the game is stopped by a picture he taught, or by nothing. It is one sentence and it sits
+        // under the steps, not over them: a banner he learns to skip is worse than no line. Only when something is
+        // taught - a row with nothing taught reads this page exactly as it did.
+        if (row.path.isNotEmpty() || row.play.isNotEmpty()) {
+            column.addView(guidance("الصور اللي بتعلّمها هي اللي بتمنع الشراء — علّم زرار الشراء وأي حاجة بتصرف"))
+        }
+
         // The door to this row's run steps.
         //
         // The only other caller of a KIND_PLAY teach is the row page, and the row page opens when he
@@ -656,6 +666,19 @@ class EventDetailPage(
         }
 
     private fun sectionTitle(text: String): TextView = PageHeader.section(activity, text)
+
+    /**
+     * One sentence of guidance under a section, in the quiet caption the empty states use.
+     *
+     * Its own function rather than [emptyLine], because that name says the section has nothing in it and this line
+     * sits under steps that exist.
+     */
+    private fun guidance(text: String): TextView = TextView(activity).apply {
+        this.text = text
+        IosTypography.apply(this, IosTypography.Style.CAPTION)
+        setTextColor(0xFF9AA0A6.toInt())
+        setPadding(dp(4), dp(10), dp(4), dp(4))
+    }
 
     private fun emptyLine(text: String): TextView = TextView(activity).apply {
         this.text = text
