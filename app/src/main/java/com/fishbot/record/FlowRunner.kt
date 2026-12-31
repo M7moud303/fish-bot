@@ -71,19 +71,6 @@ internal fun holdLeftMs(finishedAt: Long, playedAt: Long, now: Long, cooldownMs:
     return (from + cooldownMs - now).coerceAtLeast(0L)
 }
 
-/**
- * How long a run with nothing to play may go without progress before it ends.
- *
- * With nothing cooling that is [maxIdleMs]: an empty screen ends while he is still watching it. While an event is
- * cooling it is what is left of the hold plus one rescan, because the queue offers that event again the moment its
- * hold runs out - and a run that gave up before then printed «لسه متلعب من قريب — هستنى» and then performed no such
- * wait, so the event was never replayed unless he pressed start again.
- *
- * Pure, so the arithmetic can be asserted without a screen.
- */
-internal fun idleStopMs(holdLeft: Long, idleRescanMs: Long, maxIdleMs: Long): Long =
-    if (holdLeft > 0L) holdLeft + idleRescanMs else maxIdleMs
-
 internal fun selectionCeiling(medianGapMs: Long): Long = maxOf(
     MatchThreshold.EFFECT_SETTLE_MS * 2,
     (TimeoutBlame.MIN_LOOKS + 1).toLong() * medianGapMs.coerceAtLeast(0L)
@@ -626,12 +613,6 @@ class FlowRunner(
         private set
 
     private val idleRescanMs = 15000L
-
-    /** The events the last scan found cooling, so the wait below can ask how long the soonest one has left. */
-    private var coolingIds: List<String> = emptyList()
-
-    /** When this run last counted a hold as time away, so the wait is added once and in frame-clock steps. */
-    private var holdAccountedAt = 0L
 
     // ---- watchdogs -------------------------------------------------------------------------
     private var stopFn: (() -> Unit)? = null
@@ -2668,9 +2649,6 @@ class FlowRunner(
         }
         if (scan.nothingToTake) {
             phase = Phase.RESCAN
-            // What is left cooling, for the wait in RESCAN: this is the one state where waiting is the right answer,
-            // because the queue will offer that event again the moment its hold runs out.
-            coolingIds = scan.coolingIds
             // Said as what it is. The screen can hold nothing of his, or the only thing on it can be
             // an event this bot played minutes ago: the old line called both an empty screen.
             status = when {
@@ -3663,21 +3641,7 @@ class FlowRunner(
                 // Nothing to play, and nothing has progressed: end the run instead of rescanning an empty
                 // screen until the hard ceiling. This is a clean finish - endRun writes no failure and
                 // benches nothing - because an empty screen is not a broken event.
-                // A cooling event is the one thing worth waiting for. The queue holds it for up to COOLDOWN_MS, and
-                // this run used to end after maxIdleMs saying «لسه متلعب من قريب — هستنى»: a line promising a wait it
-                // never performed, so a renewed event was never replayed unless he pressed start again.
-                val holdLeft = if (coolingIds.isEmpty()) 0L else coolingIds
-                    .map { id -> holdLeftMs(state.finishedAt(id), state.playedAt(id), nowMs, COOLDOWN_MS) }
-                    .minOrNull() ?: 0L
-                // The wait is time away, counted the way a phone call is: it spends neither the run's budget nor its
-                // ceiling, and it is added in frame-clock steps so nothing is counted twice.
-                if (holdLeft > 0L) {
-                    if (holdAccountedAt > 0L && nowMs > holdAccountedAt) awayMs += (nowMs - holdAccountedAt)
-                    holdAccountedAt = nowMs
-                } else {
-                    holdAccountedAt = 0L
-                }
-                if (lastProgressAt > 0L && nowMs - lastProgressAt >= idleStopMs(holdLeft, idleRescanMs, maxIdleMs)) {
+                if (lastProgressAt > 0L && nowMs - lastProgressAt >= maxIdleMs) {
                     // The count is what makes the sentence checkable: it says how many times the screen
                     // was looked at without a step, and the sentence says it never left that screen.
                     log("idle: $idleLooks نظرة على نفس الشاشة من غير أي خطوة — هوقف")
