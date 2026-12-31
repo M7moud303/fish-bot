@@ -2999,10 +2999,22 @@ class CaptureService : Service() {
         // The run's own account, the same one countRunMinutes holds: the ceiling is one account's day.
         // The day the app is on, not the calendar date of this instant: the ceiling, the marks and the report have to
         // name one day, and with the hour set the two are not the same.
-        val book = FarmBook.resume(
-            FarmBook.read(this, play.id, runAccountId, com.fishbot.record.TodaySource.dayKey(this)),
-            now, ceiling, rule.budgetMs
-        )
+        //
+        // And the day the WRITER used, which is the day the window started: a window begun at 23:50 files its rounds
+        // under yesterday, so reading only today's key found nothing after the boundary passed, handed back a fresh
+        // book, and spent the ceiling twice in one night - the one thing this book exists to prevent. The old book is
+        // adopted only while it is still inside its own budget, because resume keeps the run count after the window
+        // is over and adopting it then would swallow today's ceiling instead.
+        val hour = com.fishbot.record.FlowPrefs.dayStartHour(this)
+        val todayKey = com.fishbot.record.TodaySource.dayKey(this)
+        val yesterdayKey = com.fishbot.record.PlayBudget.dayKeyAt(now - 24L * 60L * 60L * 1000L, hour)
+        val live = FarmBook.read(this, play.id, runAccountId, todayKey).let { book ->
+            if (book.startedAt > 0L) return@let book
+            FarmBook.read(this, play.id, runAccountId, yesterdayKey)
+                .takeIf { it.startedAt > 0L && now - it.startedAt in 0 until rule.budgetMs }
+                ?: FarmBook.Stored(0, 0L)
+        }
+        val book = FarmBook.resume(live, now, ceiling, rule.budgetMs)
         if (book.runs >= ceiling) {
             // The app's own ceiling and its own count, and nothing about the game's day. «لفة النهارده
             // خلصت» claimed the game had nothing left today, which the app never read, and the number
