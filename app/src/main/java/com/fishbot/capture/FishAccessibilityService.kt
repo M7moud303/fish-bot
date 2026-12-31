@@ -254,7 +254,18 @@ class FishAccessibilityService : AccessibilityService() {
      * throttle window.
      */
     fun walkTreeNow() {
-        val pkg = lastForegroundPackage ?: ForegroundApp.current
+        // The package in front NOW, not the last app that came to the front: the walk reads
+        // [android.accessibilityservice.AccessibilityService.getRootInActiveWindow], so the name it
+        // publishes under has to be the active window's. [lastForegroundPackage] is filtered to exclude
+        // our own package - it exists for the bubble, which must not treat our pages as the app - so on
+        // our own page it still holds the game. Every run starts from our own page, and both call sites
+        // of this function are that moment: the page rule below was asked about the game and answered
+        // yes, while the window the walk read was ours, and TreeSnapshot published our rows and buttons
+        // as the game's tree - the one snapshot the popup gate, the label at a press and the names
+        // offered while teaching all read. With the live answer the walk is skipped here and the
+        // game's own window-state change takes it the moment the game is really in front, before the
+        // first press and without this call having stamped the throttle.
+        val pkg = ForegroundApp.current
         if (pkg.isEmpty() || pkg == this.packageName) return
         // The page rule, before the throttle is stamped: a run starting does not make whatever app is in
         // front the game. This door skipped it, and the package it walks is the last one that came to the
