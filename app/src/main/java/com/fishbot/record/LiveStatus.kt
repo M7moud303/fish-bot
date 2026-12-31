@@ -217,9 +217,16 @@ object LiveStatus {
      * It names the row that undoes it, because a sentence that leaves him in a state with no way out
      * of it is half a sentence: «استئناف» in the bubble's panel resumes the same session instead of
      * stopping it and asking the system for a new projection.
+     *
+     * Two names, because the bubble is a switch he can have off - a fresh install has none on the
+     * screen - and the page he is reading this on has its own way out: the «تسجيل الصور» tile resumes
+     * the same paused capture before it flips the recording. A sentence that named only the bubble
+     * pointed at a control that was not on his phone, which is the one thing these sentences exist
+     * not to do.
      */
     const val PAUSED_BY_HAND_LINE =
-        "● الالتقاط موقوف مؤقتًا — الصور مش بتتحفظ. رجّعه من «استئناف» في الفقاعة"
+        "● الالتقاط موقوف مؤقتًا — الصور مش بتتحفظ. رجّعه من «استئناف» في الفقاعة، " +
+            "أو من مفتاح «تسجيل الصور» هنا"
 
     /** Two short lines, or empty while nothing has been observed yet. */
     fun lines(): String {
