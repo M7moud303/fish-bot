@@ -125,14 +125,10 @@ object ScoreNotes {
     private fun locate(context: Context, eventId: String): Target? {
         val account = AccountStore.active(context)
         return when {
-            eventId.startsWith("rowpath:") -> Target(
-                rowFile(context, account, eventId.removePrefix("rowpath:")),
-                "path"
-            )
-            eventId.startsWith("rowplay:") -> Target(
-                rowFile(context, account, eventId.removePrefix("rowplay:")),
-                "play"
-            )
+            eventId.startsWith("rowpath:") -> rowFile(context, account, eventId.removePrefix("rowpath:"))
+                ?.let { Target(it, "path") }
+            eventId.startsWith("rowplay:") -> rowFile(context, account, eventId.removePrefix("rowplay:"))
+                ?.let { Target(it, "play") }
             eventId.startsWith("path-") -> Target(
                 File(AccountStore.dir(context, account), "modes/${eventId.removePrefix("path-")}.json"),
                 "path"
@@ -146,11 +142,15 @@ object ScoreNotes {
     }
 
     /**
-     * The file a taught row actually lives in: the shared folder first, since that is where a row
-     * taught now lands and what the app reads, then the account folder for one not yet moved.
+     * The file a taught row actually lives in, resolved the way the store resolves it.
+     *
+     * The two window folders were not enough: a catalogue row - one another account taught, which the list unions in
+     * and the run plays like any other - resolved to a file that does not exist, so its steps were never scored,
+     * never marked fragile and never demoted, and nothing was logged to say so. [RowHome] is the one order.
      */
-    private fun rowFile(context: Context, account: String, rowId: String): File {
-        val shared = File(SharedStore.windowDir(context), "$rowId.json")
-        return if (shared.isFile) shared else File(AccountStore.dir(context, account), "window/$rowId.json")
-    }
+    private fun rowFile(context: Context, account: String, rowId: String): File? = RowHome.of(
+        shared = File(SharedStore.windowDir(context), "$rowId.json"),
+        own = File(AccountStore.dir(context, account), "window/$rowId.json"),
+        catalogue = File(GlobalEvents.dir(context), "$rowId.json")
+    )
 }

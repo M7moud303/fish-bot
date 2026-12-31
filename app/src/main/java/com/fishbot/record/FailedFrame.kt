@@ -2,6 +2,7 @@ package com.fishbot.record
 
 import com.fishbot.learn.Recut
 import com.fishbot.store.AccountStore
+import com.fishbot.store.GlobalEvents
 import com.fishbot.store.SharedStore
 import com.fishbot.store.updateJsonAtomic
 
@@ -225,13 +226,14 @@ object FailedFrame {
      */
     private fun rowFile(context: Context, eventId: String): File? = try {
         val rowId = eventId.removePrefix("rowpath:").removePrefix("rowplay:")
-        val shared = File(SharedStore.windowDir(context), "$rowId.json")
-        when {
-            shared.isFile -> shared
-            File(AccountStore.dir(context), "window/$rowId.json").isFile ->
-                File(AccountStore.dir(context), "window/$rowId.json")
-            else -> File(AccountStore.eventsDir(context), "$eventId.json")
-        }
+        // The same order the store and ScoreNotes use. The catalogue was missing here, so a catalogue row's pointer
+        // was written to a name that is not the row's file - with the rowpath: prefix still on the id - and the repair
+        // card never appeared. The old events folder stays as this file's own last resort, unchanged in shape.
+        com.fishbot.store.RowHome.of(
+            shared = File(SharedStore.windowDir(context), "$rowId.json"),
+            own = File(AccountStore.dir(context), "window/$rowId.json"),
+            catalogue = File(GlobalEvents.dir(context), "$rowId.json")
+        ) ?: File(AccountStore.eventsDir(context), "$eventId.json")
     } catch (e: Exception) {
         null
     }
