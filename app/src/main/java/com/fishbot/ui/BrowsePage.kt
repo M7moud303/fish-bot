@@ -2343,13 +2343,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * one thing this must not do.
      */
     private fun eventsOf(accountId: String): List<JSONObject>? {
-        val dir = AccountStore.eventsDir(context, accountId)
-        val stamp = dir.lastModified() * 31L + (dir.list()?.size ?: 0)
+        val dirs = eventDirs(accountId)
+        val stamp = dirs.sumOf { it.lastModified() * 31L + (it.list()?.size ?: 0) }
         val cached = eventLists[accountId]
         if (cached != null && cached.stamp == stamp) return cached.events
         if (eventReads.add(accountId)) {
             Thread {
-                val read = readEvents(dir)
+                val read = readEvents(dirs)
                 eventReads.remove(accountId)
                 eventLists[accountId] = EventList(stamp, read)
                 post { if (isAttachedToWindow) render() }
@@ -2376,19 +2376,56 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     var lastReadThreadForTest: String = ""
         private set
 
-    /** The folder read itself: every file, parsed, newest name last, broken files skipped. */
-    private fun readEvents(dir: File): List<JSONObject> {
+    /**
+     * The folders this page's events come from, in the order the store itself resolves a row.
+     *
+     * The page read accounts/<id>/events/ and nothing in this build writes there: the recorder's own save() has no
+     * caller, and the writer that replaced it writes the row under window/. So on a new install the section said
+     * «الأحداث (0)» on a phone with taught events, and teaching put the row where this page never looked.
+     *
+     * The same four places EventStore resolves, in the same order: the shared rows, this account's rows, the
+     * catalogue, and the old folder last as a fallback - an event taught on an older build is still a row, and it
+     * must not vanish because it lives where rows used to.
+     */
+    private fun eventDirs(accountId: String): List<File> = listOf(
+        com.fishbot.store.SharedStore.windowDir(context),
+        File(com.fishbot.store.AccountStore.dir(context, accountId), "window"),
+        com.fishbot.store.GlobalEvents.dir(context),
+        AccountStore.eventsDir(context, accountId)
+    )
+
+    /**
+     * The folders' read: every file, parsed, newest name last, broken files skipped.
+     *
+     * A row's document is the row file, and its steps are in `play` (or `path` on a row taught only one way), while
+     * everything this page reads counts `steps` - so a taught row was listed with a step count of zero. The count is
+     * filled from the row's own array rather than left to a second shape of document.
+     *
+     * Deduped by id, first folder wins: a row that lives in the shared window and also in the old folder is one row,
+     * and the live copy is the one the store reads.
+     */
+    private fun readEvents(dirs: List<File>): List<JSONObject> {
         lastReadThreadForTest = Thread.currentThread().name
         readCountForTest++
-        val out = ArrayList<JSONObject>()
-        dir.listFiles()?.sortedBy { it.name }?.forEach { file: File ->
-            try {
-                out.add(JSONObject(file.readText()))
-            } catch (e: Exception) {
-                // skip a broken file; the rest still show
+        val byId = LinkedHashMap<String, JSONObject>()
+        for (dir in dirs) {
+            dir.listFiles()?.sortedBy { it.name }?.forEach { file: File ->
+                if (!file.isFile || !file.name.endsWith(".json")) return@forEach
+                val o = try {
+                    JSONObject(file.readText())
+                } catch (e: Exception) {
+                    // skip a broken file; the rest still show
+                    return@forEach
+                }
+                val id = o.optString("id").ifBlank { file.nameWithoutExtension }
+                if (byId.containsKey(id)) return@forEach
+                if (o.optJSONArray("steps") == null) {
+                    (o.optJSONArray("play") ?: o.optJSONArray("path"))?.let { o.put("steps", it) }
+                }
+                byId[id] = o
             }
         }
-        return out
+        return byId.values.toList()
     }
 
     /** The way back, in the app's own row material: a chevron and a word, on every level. */
