@@ -575,11 +575,11 @@ object LedgerShare {
         unconfirmed: Boolean,
         statusUnconfirmed: Boolean
     ): String {
-        if (of <= 0 || done < of) return if (unconfirmed && !statusUnconfirmed) " · النهاية مش متأكدة" else ""
+        if (of <= 0 || done < of) return if (unconfirmed && !statusUnconfirmed) " · " + Marks.UNCONFIRMED else ""
         val marks = StringBuilder()
         if (skipped > 0) marks.append(" · عدّى ").append(skipped).append(" خطوة")
         else if (tries == 0) marks.append(" · من غير دوس")
-        if (unconfirmed && !statusUnconfirmed) marks.append(" · النهاية مش متأكدة")
+        if (unconfirmed && !statusUnconfirmed) marks.append(" · " + Marks.UNCONFIRMED)
         return marks.toString()
     }
 

@@ -4738,7 +4738,7 @@ class HomeActivity : Activity(), PageHost {
                         // finish, which the app could not confirm.
                         com.fishbot.record.FlowState.UNCONFIRMED -> {
                             append(", ")
-                            append("اتلعب — النهاية مش متأكدة")
+                            append("اتلعب — " + com.fishbot.record.Marks.UNCONFIRMED)
                         }
                     }
                 }

@@ -76,7 +76,8 @@ class HubSweepTest {
         assertEquals(3, result.rows)
         assertEquals(1, result.fresh)
         assertEquals(1, result.unclear)
-        assertEquals("3 صفوف هنا، واحد جديد، واحد مش واضح", result.line)
+        // The word the row and the report use for the same state, with the count's possessive form.
+        assertEquals("3 صفوف هنا، واحد جديد، واحد نهايته مش متأكدة", result.line)
     }
 
     @Test

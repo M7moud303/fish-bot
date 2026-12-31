@@ -202,7 +202,7 @@ object RowVerdict {
             return Verdict(
                 state = State.RAN_UNCONFIRMED,
                 line = "آخر تشغيل " + stamp(lastRun.at) + " · اتلعب، والمرحلة مش متأكدة إنها قفلت",
-                short = "النهاية مش متأكدة",
+                short = com.fishbot.record.Marks.UNCONFIRMED,
                 note = "مش محسوبة نجاح ولا فشل — التطبيق مش عارف المرحلة قفلت ولا لأ",
                 bar = fraction(lastRun.done, lastRun.of),
                 warn = true,
