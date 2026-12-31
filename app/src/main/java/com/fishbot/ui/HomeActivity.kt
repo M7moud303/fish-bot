@@ -3670,9 +3670,13 @@ class HomeActivity : Activity(), PageHost {
                 if (file == null) {
                     Say.refuse(this, "مفيش سطور جديدة من آخر مرة حفظت")
                 } else if (!shareLogFile(file)) {
-                    // The file is on the phone either way, and the path is said rather than a share sheet
-                    // that did not open.
-                    Say.show(this, "الملف اتحفظ: ${file.name} — مش لاقي برنامج يبعته")
+                    // The file is on the phone either way, and the name is said rather than a share sheet that did
+                    // not open. Refused, not shown: this is the row where nothing happened - the file was written and
+                    // no app took it - and Say.show returns early with «الإشعارات» off, so with the switch off he
+                    // pressed, the file was written, no sheet opened, and nothing was said, with the name of the file
+                    // he now owns never mentioned. Its two sibling rows already say their failures this way. The
+                    // success branch below stays on Say.show: a success is chatter, and silence for it is the switch.
+                    Say.refuse(this, "الملف اتحفظ: ${file.name} — مش لاقي برنامج يبعته")
                 } else {
                     Say.show(this, "الملف جاهز — اختار اللي تبعته بيه")
                 }
