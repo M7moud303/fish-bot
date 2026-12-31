@@ -84,6 +84,17 @@ internal fun holdLeftMs(finishedAt: Long, playedAt: Long, now: Long, cooldownMs:
 internal fun idleStopMs(holdLeft: Long, idleRescanMs: Long, maxIdleMs: Long): Long =
     if (holdLeft > 0L) holdLeft + idleRescanMs else maxIdleMs
 
+/**
+ * How much of a hold the run may still spend: the cap minus what it has already spent holding.
+ *
+ * The wait is time away, so it spends neither the run's budget nor its ceiling - which is why it needs a cap of its
+ * own. Without one, a queue whose events keep cooling holds, plays a few seconds, holds again, and a run can sit on
+ * his screen for tens of hours with nothing saying why.
+ *
+ * Pure, so the cap can be asserted without a screen.
+ */
+internal fun holdAllowanceMs(spentMs: Long, capMs: Long): Long = (capMs - spentMs).coerceAtLeast(0L)
+
 internal fun selectionCeiling(medianGapMs: Long): Long = maxOf(
     MatchThreshold.EFFECT_SETTLE_MS * 2,
     (TimeoutBlame.MIN_LOOKS + 1).toLong() * medianGapMs.coerceAtLeast(0L)
@@ -632,6 +643,12 @@ class FlowRunner(
 
     /** When this run last counted a hold as time away, so the wait is added once and in frame-clock steps. */
     private var holdAccountedAt = 0L
+
+    /** The most a run may spend waiting for cooling events, across the whole run. His number: sixty minutes. */
+    private val HOLD_CAP_MS = 60 * 60_000L
+
+    /** What this run has spent holding so far, counted in the same place the wait is added to awayMs. */
+    private var holdTotalMs = 0L
 
     // ---- watchdogs -------------------------------------------------------------------------
     private var stopFn: (() -> Unit)? = null
@@ -3671,8 +3688,23 @@ class FlowRunner(
                     .minOrNull() ?: 0L
                 // The wait is time away, counted the way a phone call is: it spends neither the run's budget nor its
                 // ceiling, and it is added in frame-clock steps so nothing is counted twice.
+                val allowance = holdAllowanceMs(holdTotalMs, HOLD_CAP_MS)
+                if (holdLeft > 0L && allowance <= 0L) {
+                    // It has held as long as it is allowed to. Said as its own reason, because "nothing on screen" is
+                    // not what happened: the screen holds an event it is not allowed to wait for any longer.
+                    log("waits: held ${holdTotalMs / 60_000} min of ${HOLD_CAP_MS / 60_000} min — هوقف")
+                    endRun(StopWhy.HELD_TOO_LONG)
+                    return
+                }
                 if (holdLeft > 0L) {
-                    if (holdAccountedAt > 0L && nowMs > holdAccountedAt) awayMs += (nowMs - holdAccountedAt)
+                    if (holdAccountedAt > 0L && nowMs > holdAccountedAt) {
+                        // Clamped to what is left of the cap, so the run closes at the cap rather than after it.
+                        val delta = (nowMs - holdAccountedAt).coerceAtMost(allowance)
+                        if (delta > 0L) {
+                            awayMs += delta
+                            holdTotalMs += delta
+                        }
+                    }
                     holdAccountedAt = nowMs
                 } else {
                     holdAccountedAt = 0L

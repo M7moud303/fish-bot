@@ -120,6 +120,20 @@ enum class StopWhy(
     SERVICE_OFF("الخدمة مش شغالة", "شغّل خدمة Accessibility من إعداداتها", false),
     RUN_TOO_LONG("التشغيل قعد أطول من اللازم", "جرّب الحدث لوحده", false),
     /**
+     * The run held for cooling events as long as it is allowed to, and stopped.
+     *
+     * A hold is up to half an hour per event and an event that gets played cools again, so without a cap a queue
+     * whose events keep cooling could hold for tens of hours with nothing on screen saying why the bot was still
+     * sitting there. Sixty minutes across the run is the cap: with the ten-minute played ceiling the longest run is
+     * about seventy minutes, and it still covers one full renewal plus another. Not the event's fault, and not
+     * "nothing on screen" - it stopped because it waited, which is what the sentence says.
+     */
+    HELD_TOO_LONG(
+        "استنيت الأحداث اللي لسه متلعبة لحد الآخر",
+        "شغّله تاني بعد شوية، أو العب حدث تاني بإيدك",
+        false
+    ),
+    /**
      * Nothing to play, and nothing has moved for a minute and a half.
      *
      * The run used to keep rescanning an empty screen until the ten-minute ceiling, five matches a second

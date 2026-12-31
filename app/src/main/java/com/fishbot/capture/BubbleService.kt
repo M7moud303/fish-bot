@@ -896,8 +896,8 @@ class BubbleService : Service() {
      * Nothing happens when the length has not moved: the panel is redrawn on a tick while a session runs, and a
      * window call every tick for a picture that is the same is a layout for nothing.
      *
-     * Measured with UNSPECIFIED, the spec expandPanel opens with, and that is load-bearing: the panel's background
-     * child is MATCH_PARENT, so an AT_MOST pass lets it fill the screen - the window then becomes a full-height glass
+     * Measured with UNSPECIFIED, the spec expandPanel opens with, and that is load-bearing: the sheet's first child is
+     * MATCH_PARENT/MATCH_PARENT, so an AT_MOST pass lets it fill the bound - the window then becomes a full-height glass
      * column with the rows at the top, the clamp moves it to the top edge, and the rect published for the tap path
      * covers the screen, so every press is refused while the panel is open. The length is a fact about this view, and
      * two modes of measuring it here are two answers.
@@ -912,7 +912,10 @@ class BubbleService : Service() {
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
-        val height = v.measuredHeight.coerceAtLeast(dp(80))
+        // The ceiling AT_MOST was quietly providing, written out now that the spec is UNSPECIFIED: the panel never
+        // grows past the screen minus the margins the clamp below keeps it inside, and never shrinks under its
+        // smallest useful length.
+        val height = v.measuredHeight.coerceIn(dp(80), (screenH - 2 * dp(8)).coerceAtLeast(dp(80)))
         if (pp.width == width && pp.height == height) return
         pp.width = width
         pp.height = height
