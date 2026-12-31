@@ -3151,18 +3151,10 @@ class CaptureService : Service() {
         val hour = com.fishbot.record.FlowPrefs.dayStartHour(this)
         val todayKey = com.fishbot.record.TodaySource.dayKey(this)
         val yesterdayKey = com.fishbot.record.PlayBudget.dayKeyAt(now - 24L * 60L * 60L * 1000L, hour)
-        // Each farm's own count for the day, read the way startFarm will read it: today's book, yesterday's adopted
-        // while it is still inside its own budget, and resume keeping the count when the hour has run out.
+        // Each farm's own count for the day, through the one reader both askers use.
         fun done(rowId: String): Int {
             val farm = farms.firstOrNull { it.rowId == rowId } ?: return 0
-            val slot = FarmBook.farmSlot(modeId, rowId)
-            val rule = ModeCatalogue.farmRule(entry, farm)
-            val live = FarmBook.adopt(
-                FarmBook.read(this, slot, runAccountId, todayKey),
-                FarmBook.read(this, slot, runAccountId, yesterdayKey),
-                now, rule.budgetMs
-            )
-            return FarmBook.resume(live, now, rule.ceilingUsed(), rule.budgetMs).runs
+            return farmRoundsToday(modeId, farm, entry, now, todayKey, yesterdayKey)
         }
         val modeCeiling = entry.runs?.ceilingUsed() ?: ModeFarm.DEFAULT_FARM_CEILING
         val total = FarmTurn.total(farms, ::done)
@@ -3257,6 +3249,36 @@ class CaptureService : Service() {
     }
 
     /**
+     * One farm's rounds today, read the way both askers must read it.
+     *
+     * Today's book, yesterday's adopted while it is still inside its own budget, and resume keeping the count when
+     * the hour has run out. FarmBook.adopt exists for exactly this: the write keys the book by the day the window
+     * started, so a farm begun at 23:50 files its 00:05 round under yesterday. Reading only today's key after the
+     * boundary passed found nothing - so a farm whose book sat under yesterday read as zero to one asker and as its
+     * carried count to the other, looked like the fewest-rounds farm, took the turn, and was ended and restarted on
+     * the same round with its settle and its session count thrown away.
+     *
+     * One function, so the two askers cannot disagree again.
+     */
+    private fun farmRoundsToday(
+        modeId: String,
+        farm: ModeFarm,
+        entry: ModeEntry,
+        now: Long,
+        todayKey: String,
+        yesterdayKey: String
+    ): Int {
+        val slot = FarmBook.farmSlot(modeId, farm.rowId)
+        val rule = ModeCatalogue.farmRule(entry, farm)
+        val live = FarmBook.adopt(
+            FarmBook.read(this, slot, runAccountId, todayKey),
+            FarmBook.read(this, slot, runAccountId, yesterdayKey),
+            now, rule.budgetMs
+        )
+        return FarmBook.resume(live, now, rule.ceilingUsed(), rule.budgetMs).runs
+    }
+
+    /**
      * Whether the next round belongs to a different farm.
      *
      * The current farm's count is this session's, already written; every other farm's is read from its own book for
@@ -3269,9 +3291,15 @@ class CaptureService : Service() {
         val now = System.currentTimeMillis()
         val hour = com.fishbot.record.FlowPrefs.dayStartHour(this)
         val todayKey = com.fishbot.record.TodaySource.dayKey(this)
+        val yesterdayKey = com.fishbot.record.PlayBudget.dayKeyAt(now - 24L * 60L * 60L * 1000L, hour)
+        // The mode as it is on disk now, so the farm rule and its ceiling are the same numbers startFarms used.
+        val entry = ModeCatalogue.entry(this, loop.modeId) ?: return false
         fun done(rowId: String): Int {
+            // The current farm's count is this session's, already written; every other farm is read the way
+            // startFarms reads it - adopt and resume, never today's key alone.
             if (rowId == loop.farmRowId) return loop.runsDone
-            return FarmBook.read(this, FarmBook.farmSlot(loop.modeId, rowId), runAccountId, todayKey).runs
+            val farm = loop.farms.firstOrNull { it.rowId == rowId } ?: return 0
+            return farmRoundsToday(loop.modeId, farm, entry, now, todayKey, yesterdayKey)
         }
         fun missing(rowId: String): Boolean = EventRows.get(this, rowId) == null
         val next = FarmTurn.inTurn(loop.farms, ::done, ::missing) ?: return false
