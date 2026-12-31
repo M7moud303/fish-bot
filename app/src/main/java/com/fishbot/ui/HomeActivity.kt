@@ -525,8 +525,28 @@ class HomeActivity : Activity(), PageHost {
     private fun rebuildEventsListIfStale() {
         if (openPageOverHome() != EVENTS_LIST_TAG) return
         if (eventsListStamp == rowsStamp()) return
+        // His place across the rebuild. The page is closed and built again, and the list came back at the top: a
+        // return after a teach dropped him to the first row of a list he had been reading from the middle. Only
+        // when the rebuild actually happens - a return with nothing changed never reaches this line and does not
+        // move him at all.
+        val before = eventsListScrollY()
         closeOverHome(EVENTS_LIST_TAG)
         openEventsListPage()
+        if (before > 0) handler.post { eventsListScrollTo(before) }
+    }
+
+    /** The events list's scroll position, or 0 when the page is not standing. */
+    private fun eventsListScrollY(): Int {
+        val page = window?.decorView as? android.view.ViewGroup ?: return 0
+        val list = page.findViewWithTag<android.view.View>(EVENTS_LIST_TAG) ?: return 0
+        return (findScrollIn(list) as? android.widget.ScrollView)?.scrollY ?: 0
+    }
+
+    /** Puts the events list back where it was, after a rebuild. */
+    private fun eventsListScrollTo(y: Int) {
+        val page = window?.decorView as? android.view.ViewGroup ?: return
+        val list = page.findViewWithTag<android.view.View>(EVENTS_LIST_TAG) ?: return
+        (findScrollIn(list) as? android.widget.ScrollView)?.scrollTo(0, y)
     }
 
     /**
