@@ -764,6 +764,9 @@ class HomeActivity : Activity(), PageHost {
                 // films and never presses.
                 monitor = com.fishbot.record.FlowPrefs.monitorOnly(this),
                 rows = rows.size,
+                // A read that threw is not an empty store: the button said «سجّل حدث الأول» and the press opened
+                // teaching over rows that are on disk, while the caption above it said they could not be read.
+                rowsUnreadable = rowsFailed,
                 // Rows that can actually play. A row with nothing taught on it is a name and no
                 // path, and a start over one of those plays nothing at all.
                 // A benched row is out for the reason the queue drops it: the run will not play it,
@@ -5465,6 +5468,13 @@ class HomeActivity : Activity(), PageHost {
             return false
         }
         if (consentPending) return false
+        // The rows could not be read: the button says so and the press must not open teaching over a list that is
+        // empty because the read failed rather than because he has none. Same sentence as the button, so the two
+        // surfaces cannot disagree about one state.
+        if (rowsFailed) {
+            Say.refuse(this, "مقدرتش أقرا الأحداث — اقفل الصفحة وافتحها تاني")
+            return false
+        }
         if (!startAllowed()) {
             // The gates refused, so the start never happened and nothing may stay armed: the row and
             // the badge flags used to survive a refused press, and the next press then turned into a

@@ -137,6 +137,15 @@ object Gates {
         val monitor: Boolean = false,
         val rows: Int,
         /**
+         * True when the rows could not be read at all, which is not the same state as having none.
+         *
+         * A fresh install has no rows and the press is the teach. A read that threw has rows on disk that the app
+         * could not open, and answering that with «سجّل حدث الأول» sent him to re-teach rows that are still there -
+         * while the caption a few dp above said the events could not be read. The press is refused with the same
+         * sentence, in startCaptureChecked, so the button and the press say one thing.
+         */
+        val rowsUnreadable: Boolean = false,
+        /**
          * How many of those rows have anything taught on them.
          *
          * A row that exists and was never taught cannot play, so it is not a reason the start button
@@ -255,6 +264,9 @@ object Gates {
         // while the battery only threatens to end one half way. The other order sent a fresh install
         // to a system screen first and only then told him to record an event - two system trips for
         // one start, and the first one fixed nothing he could not run without.
+        // Before the rows gate: a failed read is not an empty store, and teaching over it is the wrong press.
+        state.rowsUnreadable ->
+            StartButton("ابدأ", "الأحداث مش مقروءة — اقفل الصفحة وافتحها تاني", Opens.START)
         state.rows <= 0 -> StartButton("سجّل حدث الأول", "مفيش حدث متعلّم — الدوسة بتفتح التسجيل", Opens.TEACH)
         // A row that exists with nothing taught is the same dead press as no row at all: the session
         // starts, plays nothing, and logs one line. He has two of those on his phone, and the button

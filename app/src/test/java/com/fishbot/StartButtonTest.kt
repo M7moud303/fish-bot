@@ -106,6 +106,17 @@ class StartButtonTest {
     }
 
     @Test
+    fun rowsThatCouldNotBeReadAreNotAnEmptyStore() {
+        // A failed read is the third state: not "nothing taught" and not "ready". The press is refused with the same
+        // sentence (startCaptureChecked), and it never opens the teach over rows that are on disk.
+        val b = Gates.startButton(ready().copy(rows = 0, rowsUnreadable = true))
+        assertEquals("ابدأ", b.title)
+        assertEquals("الأحداث مش مقروءة — اقفل الصفحة وافتحها تاني", b.subtitle)
+        // And it is asked before the rows gate, so an empty list cannot turn it back into the teach press.
+        assertEquals(Gates.Opens.START, b.opens)
+    }
+
+    @Test
     fun rowsThatExistButCannotBeEnteredAreTheTeachPress() {
         // A row with nothing taught is a name and no path, and a benched row is one the queue drops:
         // neither will play anything, so the button must not promise that the run starts. The press
