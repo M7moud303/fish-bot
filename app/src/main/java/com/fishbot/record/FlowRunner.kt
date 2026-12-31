@@ -423,6 +423,16 @@ class FlowRunner(
     private var selectionFrames = 0
 
     /**
+     * Frames seen since the last press went out.
+     *
+     * The dead-tap check waits a full rung - four seconds after the first press plus the second press - and then
+     * asks whether the screen changed. On his phone that wait is four frames, which is evidence; the rate test on
+     * its own was not, and it made SCREEN_STILL and SCREEN_NEVER_ANSWERED unreachable. Counted from the frame the
+     * press left on, so the number beside the rate is the frames the screen actually had.
+     */
+    private var framesSincePress = 0
+
+    /**
      * The look before this one, when it found the step's picture, and how many marginal looks in a
      * row have found it without being pressed on.
      *
@@ -2741,6 +2751,7 @@ class FlowRunner(
         // first one's last screen signature and its tap count, so it could abort on its first tap
         // for "the screen has not changed" when the screen had changed all along.
         unchangedTaps = 0
+        framesSincePress = 0
         // And the press count, for the same reason and with a worse consequence: finishEvent reads it as
         // an event-level fact, so a second event that pressed nothing inherited the first one's count and
         // was written as a success. That marked it done for the rest of the day, cleared its review state
@@ -3298,6 +3309,8 @@ class FlowRunner(
         // The frame's own arrival time, on the clock the press exits on. Read once per frame, so every attempt reported
         // from this frame can say how old the picture was when it was acted on.
         frameStampMs = if (frameAtMs > 0L) frameAtMs else SystemClock.elapsedRealtime()
+        // Every frame after a press is one the screen had to answer on, counted before any branch returns.
+        if (lastTapAt > 0L) framesSincePress++
         // The time the world was away is credited here, on the first frame back, and before any clock
         // is asked a question about the run. It used to be credited in resume(), which runs after the
         // ceiling check below - so the first frame back from a long absence was measured as if the app
@@ -4215,7 +4228,17 @@ class FlowRunner(
                                         // slow-device line mean the screen had no chance to answer, and that
                                         // is the same reading the timeout branch already makes. It blames
                                         // nobody, so it does not bench the row.
-                                        abort(deadTapStop(repeats(step), medianGapMs() > TimeoutBlame.SLOW_GAP_MS))
+                                        // Both measurements, the same AND the timeout branch makes: the phone is at
+                                        // fault only when the screen got fewer looks than a decision needs AND the
+                                        // median agrees. The rate test alone was true on every look on his phone, so
+                                        // SCREEN_STILL and SCREEN_NEVER_ANSWERED - the sentences that say what the
+                                        // screen did - could never reach him.
+                                        abort(
+                                            deadTapStop(
+                                                repeats(step),
+                                                TimeoutBlame.phoneAtFault(framesSincePress, medianGapMs())
+                                            )
+                                        )
                                         return
                                     }
                                 }
@@ -4328,6 +4351,9 @@ class FlowRunner(
                         presses++
                         pressTally.press()
                         lastTapAt = nowMs
+                        // The count starts at the press: what the dead-tap judgement reads is the frames the
+                        // screen had between the press and the answer.
+                        framesSincePress = 0
                         deadGapLogged = -1
                         pressJudged = false
                         watchEffect(event, step, match, screen, nowMs)
