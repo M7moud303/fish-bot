@@ -70,6 +70,16 @@ object TreeSnapshot {
     val visited: Int get() = snap.visited
     val clickableCount: Int get() = snap.clickable
 
+    /**
+     * The whole tree, in one read, for a caller that needs more than one fact from it.
+     *
+     * The five accessors above are five reads of one store, which is the point of [Snap] - but a caller
+     * that reads two of them takes them at two moments, and a tree published between the two hands it one
+     * screen's nodes beside another's count. That is the mismatch the store was made one field to prevent,
+     * and the confirm rule asks both: it decides whether «تم» is the only clickable thing on the screen.
+     */
+    fun taken(): Snap = snap
+
     /** Publishes one whole tree in one store, so no reader can hold two screens at once. */
     private fun publish(
         pkg: String,

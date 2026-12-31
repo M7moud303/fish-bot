@@ -2234,7 +2234,11 @@ class FlowRunner(
         tap: (Float, Float) -> Boolean
     ): Boolean {
         if (!treeUsable()) return false
-        val nodes = com.fishbot.capture.TreeSnapshot.nodes
+        // One read of the tree: the nodes and the clickable count below are two facts from one screen, and
+        // two accessors are two moments - a walk that landed between them would hand this gate one screen's
+        // nodes beside another's count, which is exactly the pair the confirm rule decides on.
+        val tree = com.fishbot.capture.TreeSnapshot.taken()
+        val nodes = tree.nodes
         // The gate presses things he never taught, and it cannot tell a reward from a challenge: both
         // are a small «تم» in the same corner. So the dialog's own words are read before anything is
         // pressed. A screen that asks him to prove himself is neither dismissed nor acknowledged - the
@@ -2289,7 +2293,7 @@ class FlowRunner(
             // The tree's own count of clickable nodes, not the count of the ones that carry words: a
             // button drawn as an image is clickable and stored nowhere, and counting the stored list made
             // a two-button dialog read as a screen with one button - the confirm rule's whole condition.
-            com.fishbot.capture.TreeSnapshot.clickableCount
+            tree.clickable
         )
         // The cap's own words are that past this the screen is the popup, not a step - and until now
         // nothing said so: the check sat above this line and returned false, so the run went on looking
