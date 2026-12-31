@@ -3184,6 +3184,11 @@ class CaptureService : Service() {
         )
         when (verdict) {
             is Repeat.Again -> {
+                // A new run gets its own walk back. reentered bounds the walk to one per run, not one per farm: the
+                // guard exists so a farm cannot walk in a loop, and a reward or results screen after a run - the
+                // ordinary end of a run - was spending the farm's single walk on its first run and stopping it at
+                // 2 of 30 with «اللعبة مش عند شاشة الوضع», which reads as a fault.
+                loop.reentered = false
                 loop.settling = false
                 ModeRun.report("لفة ${verdict.run}/${loop.rule.ceilingUsed()}")
                 modeRunner = buildModeRunner(loop.play) { afterFarmRun() }
