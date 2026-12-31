@@ -219,6 +219,72 @@ object Gates {
 
     fun pausedStartLine(paused: Boolean): String? = if (paused) PAUSED_START_LINE else null
 
+    /**
+     * The gates every start passes, in the order they are asked.
+     *
+     * The order is data because it has been wrong twice in one day, both times the same way: a refusal placed above
+     * a gate whose whole job is to be reached by that press. The rows refusal sat above the account gate, and the
+     * pause sat above the notification route - which opens a screen the button had just promised - and above the
+     * safety check, which is the only thing that clears safe mode, so a phone in safe mode could not reach the check
+     * the button named. [orderViolations] is the rule both of them broke, and it is asked of this list rather than of
+     * a comment.
+     */
+    enum class StartGate {
+        /** The accessibility service, which the bot acts through. */
+        SERVICE,
+        /** The overlay permission, a warning: it costs the bubble, not the run. */
+        OVERLAY_WARNING,
+        /** The run's own notification, which is also its stop control. It opens a screen. */
+        NOTIFICATIONS,
+        /** Safe mode: a check that passes is the only thing that clears it. It runs on this press. */
+        SAFETY,
+        /** A capture paused by hand, which gives a run no frame at all. */
+        PAUSED,
+        /** Battery optimisation, a warning: it costs the guarantee that the phone will not end the run. */
+        BATTERY_WARNING
+    }
+
+    /** The order every start asks them in, and the only place that order is written. */
+    val START_GATE_ORDER: List<StartGate> = listOf(
+        StartGate.SERVICE,
+        StartGate.OVERLAY_WARNING,
+        StartGate.NOTIFICATIONS,
+        StartGate.SAFETY,
+        StartGate.PAUSED,
+        StartGate.BATTERY_WARNING
+    )
+
+    /** Whether this gate can stop the press on its own account, or only says what is missing. */
+    fun refuses(gate: StartGate): Boolean = when (gate) {
+        StartGate.OVERLAY_WARNING, StartGate.BATTERY_WARNING -> false
+        else -> true
+    }
+
+    /**
+     * Whether the press is meant to reach this gate whatever else is shut.
+     *
+     * The notification gate opens a system screen and the safety check is the only thing that clears safe mode, so a
+     * refusal above either one refuses the press the button promised - and, for safe mode, leaves the phone unable to
+     * reach the check at all.
+     */
+    fun mustBeReached(gate: StartGate): Boolean =
+        gate == StartGate.NOTIFICATIONS || gate == StartGate.SAFETY
+
+    /**
+     * Every refusing gate that sits above a gate the press must reach, in order.
+     *
+     * Empty is the only correct answer: a refusal above a reachable gate is a press the button promised and the
+     * funnel refused.
+     */
+    fun orderViolations(order: List<StartGate> = START_GATE_ORDER): List<StartGate> {
+        val lastReached = order.indexOfLast { mustBeReached(it) }
+        if (lastReached < 0) return emptyList()
+        // The service is exempt: without it no screen opens and nothing is read, so it is the one refusal that has to
+        // be asked before the rest - and the button names it first for the same reason. Every other refusing gate that
+        // is not itself a gate the press must reach belongs below them.
+        return order.take(lastReached).filter { refuses(it) && !mustBeReached(it) && it != StartGate.SERVICE }
+    }
+
     /** One row, as the teach press sees it: what it has, and whether the queue drops it. */
     data class TeachRow(
         val id: String,

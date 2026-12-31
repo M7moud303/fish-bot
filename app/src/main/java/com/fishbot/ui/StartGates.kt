@@ -60,195 +60,214 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
             )
         )
     )
-    if (!serviceUp) {
-        // Two states wear the same refusal. «مقفولة» is the service switched off, and the row in
-        // متقدم says so. The other is the service listed as on in the system settings while the
-        // app has no connection to it - the process was killed and has not come back, which is
-        // what an OEM battery saver does to an accessibility service. The row then says «مفتوحة
-        // — البوت بيقرأ الشاشة» and this gate said «مش مفعّلة», which is a page contradicting
-        // itself and a fix that cannot be found.
-        //
-        // The line said where to go and left him to get there: the overlay gate already opens
-        // its own system screen on the same press, so this one does too. One press, the screen
-        // that fixes it, and a sentence that matches the state he is actually in.
-        val listed = serviceListed
-        Say.refuse(
-            this,
-            ahead + (if (listed) Gates.SERVICE_LISTED_LINE
-            else getString(R.string.msg_a11y_off))
-            // Nothing is appended here. The diagnostic line for this state is this sentence itself, and
-            // the page's own line (Diagnosis.blocked) covers the faults a start cannot fix - so a second
-            // sentence under this one could only say the same thing in other words, which it did.
-        )
-        askForAccessibility()
-        return false
-    }
-    // The bubble is one of two stop controls, and the other one does not need this permission: the
-    // run's own notification carries an ACTION_STOP, and the session cannot start at all without
-    // notifications (the gate below). So a missing overlay costs him the thumb control, not the run -
-    // it is a warning now, and it says which control he is missing. Gating it put a wall in front of a
-    // run that would have worked, which is the wall he keeps meeting.
-    // The warning's own key, not the one askForOverlayPermission reads: marking that one first made
-    // its guarded-install branch always true, so this press opened the restricted-settings dialog
-    // instead of the system page the button promises - on every downloaded build, which is how every
-    // build reaches him.
-    when (Gates.warnRoute(!android.provider.Settings.canDrawOverlays(this), overlayWarned())) {
-        // The press opens the system's overlay page, and the caller starts the capture consent the
-        // moment this returns true: two system screens fired back to back fight over the front, and if
-        // the settings page wins the consent prompt never appears. So the first press refuses and
-        // opens the page.
-        Gates.WarnRoute.OPEN -> {
-            Say.show(
-                this,
-                "الظهور فوق التطبيقات مش مفعّل، الفقاعة مش هتظهر، والإيقاف هيفضل من الإشعار. " +
-                    "البداية اتأجلت دوسة واحدة: دوس بدء تاني لما ترجع، فعّلتها أو سبتها."
-            )
-            noteOverlayWarned()
-            askForOverlayPermission()
-            return false
-        }
-        // The second press is the one the sentence promised: the run starts, and the line names the
-        // control he is missing instead of opening the same page again. Notifications are a hard gate
-        // further down, so the stop control is still on this path.
-        Gates.WarnRoute.RUN ->
-            Say.show(this, "الفقاعة مش هتظهر، والإيقاف من الإشعار")
-        null -> Unit
-    }
-    // The session's own notification is the run's stop control, and the lines that say a save
-    // did not land arrive through the shade. He asked for this to be gated at the start rather
-    // than warned about on a page: a run he cannot see or stop is not one worth starting.
-    // Which screen answers this is not the same answer every time. Android 13+ draws the
-    // POST_NOTIFICATIONS dialog twice and then stops drawing it: from the third ask on,
-    // requestPermissions returns «denied» without showing anything at all. This gate asked on every
-    // press, so a fresh install that had already been refused once - the launch ask spends the first
-    // one - met a sentence naming a fault and a press that opened no screen: a start he could not
-    // make, and nothing on the page that could make it. Past the ask, the app's own notification page
-    // is the only place the switch lives, so that is where the press goes, and the sentence says
-    // which screen opened instead of leaving him to find it.
-    when (Gates.notifyRoute(
-        android.os.Build.VERSION.SDK_INT, notificationsGranted(), runNotificationOn(), notificationsAsked()
-    )) {
-        Gates.NotifyRoute.ASK -> {
-            markNotificationsAsked()
-            Say.refuse(
-                this,
-                ahead + "الإشعارات مقفولة — وافق على السؤال اللي فتح، وبعدها دوس بدء تاني"
-            )
-            runCatching {
-                requestPermissions(
-                    arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
-                    HomeActivity.REQUEST_NOTIFICATIONS
+    // Walked, not written out: the order is Gates.START_GATE_ORDER, and a gate that refuses returns from here.
+    // The bodies below are the same sentences and the same side effects they always were - what moved is where
+    // the order lives, because it has been wrong twice and a comment did not stop it.
+    for (gate in Gates.START_GATE_ORDER) {
+        when (gate) {
+            Gates.StartGate.SERVICE -> {
+            if (!serviceUp) {
+                // Two states wear the same refusal. «مقفولة» is the service switched off, and the row in
+                // متقدم says so. The other is the service listed as on in the system settings while the
+                // app has no connection to it - the process was killed and has not come back, which is
+                // what an OEM battery saver does to an accessibility service. The row then says «مفتوحة
+                // — البوت بيقرأ الشاشة» and this gate said «مش مفعّلة», which is a page contradicting
+                // itself and a fix that cannot be found.
+                //
+                // The line said where to go and left him to get there: the overlay gate already opens
+                // its own system screen on the same press, so this one does too. One press, the screen
+                // that fixes it, and a sentence that matches the state he is actually in.
+                val listed = serviceListed
+                Say.refuse(
+                    this,
+                    ahead + (if (listed) Gates.SERVICE_LISTED_LINE
+                    else getString(R.string.msg_a11y_off))
+                    // Nothing is appended here. The diagnostic line for this state is this sentence itself, and
+                    // the page's own line (Diagnosis.blocked) covers the faults a start cannot fix - so a second
+                    // sentence under this one could only say the same thing in other words, which it did.
                 )
+                askForAccessibility()
+                return false
             }
-            return false
-        }
-        Gates.NotifyRoute.SETTINGS -> {
-            val opened = openNotificationSettings()
-            // What opened, not only that something did. ACTION_APP_NOTIFICATION_SETTINGS is not
-            // answered by every ROM, and the fallback lands on the settings list: a sentence that
-            // called that «صفحة إشعارات التطبيق» sent him looking for a page he was not on.
-            val where = when (opened) {
-                NotifyScreen.APP -> "فتحت صفحة إشعارات التطبيق"
-                NotifyScreen.ROOT -> "فتحت الإعدادات — إشعارات ← " + runCatching {
-                    packageManager.getApplicationLabel(applicationInfo).toString()
-                }.getOrDefault(packageName)
-                NotifyScreen.NONE -> ""
             }
-            val line = if (opened != NotifyScreen.NONE) {
-                // Two different switches, and the sentence names the one that is actually shut: the
-                // app's notifications, or the capture channel on its own.
-                if (captureChannelBlocked()) {
-                    // The channel's name from the resource the service creates it with, so the word in
-                    // this sentence is the word in his settings list and the two cannot drift.
-                    "قناة " + getString(R.string.notice_channel) +
-                        " مقفولة لوحدها — " + where + "، فعّلها وارجع دوس بدء"
-                } else {
-                    where + "، فعّلها وارجع دوس بدء"
+            Gates.StartGate.OVERLAY_WARNING -> {
+            // The bubble is one of two stop controls, and the other one does not need this permission: the
+            // run's own notification carries an ACTION_STOP, and the session cannot start at all without
+            // notifications (the gate below). So a missing overlay costs him the thumb control, not the run -
+            // it is a warning now, and it says which control he is missing. Gating it put a wall in front of a
+            // run that would have worked, which is the wall he keeps meeting.
+            // The warning's own key, not the one askForOverlayPermission reads: marking that one first made
+            // its guarded-install branch always true, so this press opened the restricted-settings dialog
+            // instead of the system page the button promises - on every downloaded build, which is how every
+            // build reaches him.
+            when (Gates.warnRoute(!android.provider.Settings.canDrawOverlays(this), overlayWarned())) {
+                // The press opens the system's overlay page, and the caller starts the capture consent the
+                // moment this returns true: two system screens fired back to back fight over the front, and if
+                // the settings page wins the consent prompt never appears. So the first press refuses and
+                // opens the page.
+                Gates.WarnRoute.OPEN -> {
+                    Say.show(
+                        this,
+                        "الظهور فوق التطبيقات مش مفعّل، الفقاعة مش هتظهر، والإيقاف هيفضل من الإشعار. " +
+                            "البداية اتأجلت دوسة واحدة: دوس بدء تاني لما ترجع، فعّلتها أو سبتها."
+                    )
+                    noteOverlayWarned()
+                    askForOverlayPermission()
+                    return false
                 }
-            } else {
-                // No page opened, so the sentence is the page: the name it is under is the one the
-                // Apps list shows, read from the package manager, never written here.
-                "مقدرتش أفتح الصفحة — إعدادات النظام ← الإشعارات ← " + runCatching {
-                    packageManager.getApplicationLabel(applicationInfo).toString()
-                }.getOrDefault(packageName)
+                // The second press is the one the sentence promised: the run starts, and the line names the
+                // control he is missing instead of opening the same page again. Notifications are a hard gate
+                // further down, so the stop control is still on this path.
+                Gates.WarnRoute.RUN ->
+                    Say.show(this, "الفقاعة مش هتظهر، والإيقاف من الإشعار")
+                null -> Unit
             }
-            Say.refuse(this, ahead + "الإشعارات مقفولة — " + line)
-            return false
+            }
+            Gates.StartGate.NOTIFICATIONS -> {
+            // The session's own notification is the run's stop control, and the lines that say a save
+            // did not land arrive through the shade. He asked for this to be gated at the start rather
+            // than warned about on a page: a run he cannot see or stop is not one worth starting.
+            // Which screen answers this is not the same answer every time. Android 13+ draws the
+            // POST_NOTIFICATIONS dialog twice and then stops drawing it: from the third ask on,
+            // requestPermissions returns «denied» without showing anything at all. This gate asked on every
+            // press, so a fresh install that had already been refused once - the launch ask spends the first
+            // one - met a sentence naming a fault and a press that opened no screen: a start he could not
+            // make, and nothing on the page that could make it. Past the ask, the app's own notification page
+            // is the only place the switch lives, so that is where the press goes, and the sentence says
+            // which screen opened instead of leaving him to find it.
+            when (Gates.notifyRoute(
+                android.os.Build.VERSION.SDK_INT, notificationsGranted(), runNotificationOn(), notificationsAsked()
+            )) {
+                Gates.NotifyRoute.ASK -> {
+                    markNotificationsAsked()
+                    Say.refuse(
+                        this,
+                        ahead + "الإشعارات مقفولة — وافق على السؤال اللي فتح، وبعدها دوس بدء تاني"
+                    )
+                    runCatching {
+                        requestPermissions(
+                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                            HomeActivity.REQUEST_NOTIFICATIONS
+                        )
+                    }
+                    return false
+                }
+                Gates.NotifyRoute.SETTINGS -> {
+                    val opened = openNotificationSettings()
+                    // What opened, not only that something did. ACTION_APP_NOTIFICATION_SETTINGS is not
+                    // answered by every ROM, and the fallback lands on the settings list: a sentence that
+                    // called that «صفحة إشعارات التطبيق» sent him looking for a page he was not on.
+                    val where = when (opened) {
+                        NotifyScreen.APP -> "فتحت صفحة إشعارات التطبيق"
+                        NotifyScreen.ROOT -> "فتحت الإعدادات — إشعارات ← " + runCatching {
+                            packageManager.getApplicationLabel(applicationInfo).toString()
+                        }.getOrDefault(packageName)
+                        NotifyScreen.NONE -> ""
+                    }
+                    val line = if (opened != NotifyScreen.NONE) {
+                        // Two different switches, and the sentence names the one that is actually shut: the
+                        // app's notifications, or the capture channel on its own.
+                        if (captureChannelBlocked()) {
+                            // The channel's name from the resource the service creates it with, so the word in
+                            // this sentence is the word in his settings list and the two cannot drift.
+                            "قناة " + getString(R.string.notice_channel) +
+                                " مقفولة لوحدها — " + where + "، فعّلها وارجع دوس بدء"
+                        } else {
+                            where + "، فعّلها وارجع دوس بدء"
+                        }
+                    } else {
+                        // No page opened, so the sentence is the page: the name it is under is the one the
+                        // Apps list shows, read from the package manager, never written here.
+                        "مقدرتش أفتح الصفحة — إعدادات النظام ← الإشعارات ← " + runCatching {
+                            packageManager.getApplicationLabel(applicationInfo).toString()
+                        }.getOrDefault(packageName)
+                    }
+                    Say.refuse(this, ahead + "الإشعارات مقفولة — " + line)
+                    return false
+                }
+                null -> {}
+            }
+            // The check runs on every press, not only while safe mode is on.
+            //
+            // It used to sit inside `if (SafetyGuard.safeMode(this))`, so with safe mode off nothing looked here at all
+            // and the service's own check (CaptureService.onStartCommand) was the first one to read the phone - after the
+            // session had already started, where a failure closes the tap gate and stops the service with nothing on the
+            // page. He pressed ابدأ and watched nothing happen: a refusal with no sentence, reached from the one press the
+            // service gate cannot refuse. The service keeps its check as the last line of defence; with this gate in
+            // front of it, it is never the thing he meets.
+            }
+            Gates.StartGate.SAFETY -> {
+            val inSafeMode = SafetyGuard.safeMode(this)
+            // In safe mode the live check runs: a stored pass for this build is not the reading that clears it, and the
+            // state that armed safe mode is exactly the state a stored pass was measured before. Everywhere else the
+            // stored pass is enough, which is the same rule the service applies with its own ensure.
+            val safety = if (inSafeMode) {
+                SafetyCheck.run(this, SafetyCheck.buildTag(this))
+            } else {
+                SafetyCheck.ensure(this)
+            }
+            if (!safety.passed) {
+                // Why it was refused, in front of him and not only in the log: a refusal with no reason reads as the app
+                // being broken. The run is refused, not the app: his pages stay open, the log can be shared, and the
+                // sentence names the assertion that failed and says what to send. A gate that closed the app on a
+                // failure would take away the one file that says what went wrong.
+                Say.refuse(
+                    this,
+                    SafetyCheck.refusalLine(
+                        if (inSafeMode) SafetyGuard.safeSentence(this) else "",
+                        safety.failures,
+                        // The build as well, the same three facts the service's own refusal carries: this is the sentence he
+                        // actually reads and screenshots - the press on ابدأ - and the build it happened on is the one thing
+                        // a sentence read on a phone cannot be asked for later.
+                        SafetyCheck.buildTag(this)
+                    )
+                )
+                onFailed()
+                return false
+            }
+            // Safe mode is cleared only by a check that actually passes, never by a tap alone - and only where it was on:
+            // exitSafeMode records that this stint was left by a passing check, so calling it on an ordinary press would
+            // write that fact for a stint that never happened and stop safe mode arming on this install.
+            if (inSafeMode) SafetyGuard.exitSafeMode(this)
+            }
+            Gates.StartGate.PAUSED -> {
+            // A capture he paused by hand gives a run no frame at all: it dies five seconds later on the dead man, with a
+            // sentence about the camera, on a state this app set itself. The switch that undoes it is on home, so the press is
+            // refused with the sentence that names it - here, after every gate that refuses on its own account and before the
+            // two warnings that let the press through. Asked earlier it hid the screen the button promised: with notifications
+            // off the button said «الدوسة بتفتح مكانها» and the press refused without opening it, and with safe mode on the
+            // button promised the safety check while the press refused before it - so the one press that clears safe mode was
+            // the one this refused.
+            //
+            // And not in the start button: a paused capture is a running one (CaptureService.pause refuses otherwise), so the
+            // button's first branch is «إيقاف» and a pause gate there can never be drawn.
+            Gates.pausedStartLine(com.fishbot.capture.CaptureService.paused)?.let { line ->
+                Say.refuse(this, line)
+                return false
+            }
+            }
+            Gates.StartGate.BATTERY_WARNING -> {
+            // Battery optimisation is durability, not capability: the run starts and plays, and what he
+            // loses is the guarantee that the system will not stop it half way. It is a warning now, and the
+            // sentence says what actually happens - a run the phone ended is recorded as a cut run with its
+            // last activity, so it is no longer a mystery either. The row in متقدم carries the state, and the
+            // press that fixes it is still one press away.
+            when (Gates.warnRoute(!ignoresBatteryOptimizations(), batteryAttempted())) {
+                Gates.WarnRoute.OPEN -> {
+                    Say.show(this, "توفير الطاقة ممكن يقطع التشغيل في نصه. " + askIgnoreBattery())
+                    noteBatteryAttempt()
+                    // Same shape as the overlay: askIgnoreBattery opens a system screen, and returning true here
+                    // would put the capture consent on top of it.
+                    return false
+                }
+                // Durability, not capability: the run plays, and what he loses is the guarantee that the phone
+                // will not end it half way.
+                Gates.WarnRoute.RUN ->
+                    Say.show(this, "توفير الطاقة شغال — ممكن يقطع التشغيل في نصه")
+                null -> Unit
+            }
+            }
         }
-        null -> {}
-    }
-    // The check runs on every press, not only while safe mode is on.
-    //
-    // It used to sit inside `if (SafetyGuard.safeMode(this))`, so with safe mode off nothing looked here at all
-    // and the service's own check (CaptureService.onStartCommand) was the first one to read the phone - after the
-    // session had already started, where a failure closes the tap gate and stops the service with nothing on the
-    // page. He pressed ابدأ and watched nothing happen: a refusal with no sentence, reached from the one press the
-    // service gate cannot refuse. The service keeps its check as the last line of defence; with this gate in
-    // front of it, it is never the thing he meets.
-    val inSafeMode = SafetyGuard.safeMode(this)
-    // In safe mode the live check runs: a stored pass for this build is not the reading that clears it, and the
-    // state that armed safe mode is exactly the state a stored pass was measured before. Everywhere else the
-    // stored pass is enough, which is the same rule the service applies with its own ensure.
-    val safety = if (inSafeMode) {
-        SafetyCheck.run(this, SafetyCheck.buildTag(this))
-    } else {
-        SafetyCheck.ensure(this)
-    }
-    if (!safety.passed) {
-        // Why it was refused, in front of him and not only in the log: a refusal with no reason reads as the app
-        // being broken. The run is refused, not the app: his pages stay open, the log can be shared, and the
-        // sentence names the assertion that failed and says what to send. A gate that closed the app on a
-        // failure would take away the one file that says what went wrong.
-        Say.refuse(
-            this,
-            SafetyCheck.refusalLine(
-                if (inSafeMode) SafetyGuard.safeSentence(this) else "",
-                safety.failures,
-                // The build as well, the same three facts the service's own refusal carries: this is the sentence he
-                // actually reads and screenshots - the press on ابدأ - and the build it happened on is the one thing
-                // a sentence read on a phone cannot be asked for later.
-                SafetyCheck.buildTag(this)
-            )
-        )
-        onFailed()
-        return false
-    }
-    // Safe mode is cleared only by a check that actually passes, never by a tap alone - and only where it was on:
-    // exitSafeMode records that this stint was left by a passing check, so calling it on an ordinary press would
-    // write that fact for a stint that never happened and stop safe mode arming on this install.
-    if (inSafeMode) SafetyGuard.exitSafeMode(this)
-    // A capture he paused by hand gives a run no frame at all: it dies five seconds later on the dead man, with a
-    // sentence about the camera, on a state this app set itself. The switch that undoes it is on home, so the press is
-    // refused with the sentence that names it - here, after every gate that refuses on its own account and before the
-    // two warnings that let the press through. Asked earlier it hid the screen the button promised: with notifications
-    // off the button said «الدوسة بتفتح مكانها» and the press refused without opening it, and with safe mode on the
-    // button promised the safety check while the press refused before it - so the one press that clears safe mode was
-    // the one this refused.
-    //
-    // And not in the start button: a paused capture is a running one (CaptureService.pause refuses otherwise), so the
-    // button's first branch is «إيقاف» and a pause gate there can never be drawn.
-    Gates.pausedStartLine(com.fishbot.capture.CaptureService.paused)?.let { line ->
-        Say.refuse(this, line)
-        return false
-    }
-    // Battery optimisation is durability, not capability: the run starts and plays, and what he
-    // loses is the guarantee that the system will not stop it half way. It is a warning now, and the
-    // sentence says what actually happens - a run the phone ended is recorded as a cut run with its
-    // last activity, so it is no longer a mystery either. The row in متقدم carries the state, and the
-    // press that fixes it is still one press away.
-    when (Gates.warnRoute(!ignoresBatteryOptimizations(), batteryAttempted())) {
-        Gates.WarnRoute.OPEN -> {
-            Say.show(this, "توفير الطاقة ممكن يقطع التشغيل في نصه. " + askIgnoreBattery())
-            noteBatteryAttempt()
-            // Same shape as the overlay: askIgnoreBattery opens a system screen, and returning true here
-            // would put the capture consent on top of it.
-            return false
-        }
-        // Durability, not capability: the run plays, and what he loses is the guarantee that the phone
-        // will not end it half way.
-        Gates.WarnRoute.RUN ->
-            Say.show(this, "توفير الطاقة شغال — ممكن يقطع التشغيل في نصه")
-        null -> Unit
     }
     return true
 }
