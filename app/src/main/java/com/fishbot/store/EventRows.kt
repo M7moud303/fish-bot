@@ -1828,6 +1828,13 @@ object EventRows {
                 // The row keeps its ref; its own copy of the picture is now the corrected one, so
                 // a library entry that is lost later still falls back to the right picture.
                 o.put("image", repaired.image)
+                // And the bar goes with the picture it was measured on. This branch cleared the scores and the
+                // record and left the threshold, so a bar a run raised for the old crop survived a corrected
+                // picture and the step then cleared at the old bar while the new crop sat under it by the margin.
+                com.fishbot.learn.ThresholdPolicy.afterNewPicture(
+                    from = o.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP),
+                    taught = com.fishbot.record.MatchThreshold.STEP
+                )?.let { o.put("threshold", it.to) }
                 // The picture is not the one these numbers were measured on: a step accepted on a
                 // new screen starts clean, exactly as a step repaired by hand does.
                 o.remove("fragile")
@@ -1894,6 +1901,12 @@ object EventRows {
             // The row stops borrowing: what he accepted is this row's own picture from now on.
             o.remove("ref")
             o.put("image", target.absolutePath)
+            // The same rule as the library branch above, and for the same reason: the bar belongs to the picture,
+            // and this one has never been looked for.
+            com.fishbot.learn.ThresholdPolicy.afterNewPicture(
+                from = o.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP),
+                taught = com.fishbot.record.MatchThreshold.STEP
+            )?.let { o.put("threshold", it.to) }
             // What the old picture was called about is not true of this one, and it has not been
             // scored: a candidate accepted on a new screen starts clean, exactly as a step repaired
             // by hand does. Left in place, the bar measured on the old screen followed the step to
