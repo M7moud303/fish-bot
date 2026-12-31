@@ -197,6 +197,9 @@ object AccountStore {
             .put("confirmed", confirmed)
             .put("keys", keys)
             .put("aliases", aliases)
+            // The played-time keys move with the numbering, and a move is not an absolute value: written here as
+            // data, so a removal killed after the journal's delete can still finish it on the next start.
+            .put("renumber", PlayBudget.plan(context, index, total))
         return try {
             pendingFile(context).writeJsonAtomic(journal.toString(2))
             true
@@ -287,12 +290,12 @@ object AccountStore {
             }
             // 4. the numbers, as the journal wrote them down.
             applyJournal(context, journal)
-            file.delete()
             // The played-time keys carry the slot number too, and nothing renumbered them: the survivor's minutes
-            // stayed under a key nothing reads while it read the removed account's numbers. After the journal file
-            // is gone and before the identities are forgotten, so a kill leaves the journal to finish the whole
-            // thing on the next start rather than shifting the numbers twice.
-            PlayBudget.renumberAfterRemoval(context, index, total)
+            // stayed under a key nothing reads while it read the removed account's numbers. Applied from the
+            // journal, before the file goes, so a kill at any point leaves the journal to finish it - and a second
+            // pass finds each from-key gone and writes nothing.
+            PlayBudget.applyRenumber(context, journal.optJSONObject("renumber"))
+            file.delete()
             // Every folder above the removed one changed number, so every identity file is now a
             // different account's: nothing read before this may be served after it.
             forgetIdentities()

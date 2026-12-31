@@ -96,30 +96,62 @@ object PlayBudget {
     }
 
     /**
-     * Moves the day keys down a slot after an account is removed, and drops the removed slot's own.
+     * The renumber as data, written down while the removal is still only a plan.
      *
-     * Called by AccountStore.finishPendingRemoval after the journal file is deleted and before forgetIdentities,
-     * and that order is the safety: a process killed before the file goes leaves the journal to be finished on the
-     * next start, and the numbers as they were - never shifted twice. The values are moved as they are, Long and Int
-     * both, so the minutes and the event counts keep their own types.
+     * The shift cannot be redone from the keys on disk: it is a move, not an absolute value, so a process killed
+     * between the journal's delete and the prefs write would leave the journal gone and the shift undone - the
+     * survivor reading the removed account's minutes for ever. So the plan is carried in the journal beside the
+     * names and the keys, with the values in it, and applying it is the same work whether it happens now or on
+     * the next start.
      */
-    fun renumberAfterRemoval(context: Context, removed: Int, total: Int) {
+    internal fun plan(context: Context, removed: Int, total: Int): org.json.JSONObject {
         val p = prefs(context)
-        val plan = renumberKeys(p.all.keys, removed, total)
-        if (plan.moves.isEmpty() && plan.dropped.isEmpty()) return
-        // Read once: every value comes from the state before the edit, so two moves cannot read each other's
-        // result. Then drop first and write second, so a slot that is both dropped and taken lands the survivor.
-        val before = p.all
+        val keys = renumberKeys(p.all.keys, removed, total)
+        val drop = org.json.JSONArray()
+        for (key in keys.dropped) drop.put(key)
+        val moves = org.json.JSONArray()
+        for ((from, to) in keys.moves) {
+            val move = org.json.JSONObject().put("from", from).put("to", to)
+            when (val v = p.all[from]) {
+                is Long -> move.put("t", "L").put("v", v)
+                is Int -> move.put("t", "I").put("v", v)
+                is String -> move.put("t", "S").put("v", v)
+                // A type this reader does not know is left where it is rather than guessed at.
+                else -> continue
+            }
+            moves.put(move)
+        }
+        return org.json.JSONObject().put("drop", drop).put("moves", moves)
+    }
+
+    /**
+     * Applies a plan written by [plan], and does nothing when there is none.
+     *
+     * Safe to run twice, and safe to run after a kill: a move whose from-key is already gone writes nothing, so a
+     * second pass is a no-op and a pass that was interrupted finishes the rest. A journal written by an older
+     * build carries no renumber at all, and this then does nothing - those phones keep the numbers they had.
+     */
+    fun applyRenumber(context: Context, plan: org.json.JSONObject?) {
+        if (plan == null) return
+        val p = prefs(context)
         val e = p.edit()
-        for (key in plan.dropped) e.remove(key)
-        for ((from, to) in plan.moves) {
-            when (val v = before[from]) {
-                is Long -> e.putLong(to, v)
-                is Int -> e.putInt(to, v)
-                is String -> e.putString(to, v)
-                is Boolean -> e.putBoolean(to, v)
-                is Float -> e.putFloat(to, v)
-                else -> Unit
+        val drop = plan.optJSONArray("drop") ?: org.json.JSONArray()
+        for (i in 0 until drop.length()) {
+            val key = drop.optString(i)
+            if (key.isNotEmpty()) e.remove(key)
+        }
+        val moves = plan.optJSONArray("moves") ?: org.json.JSONArray()
+        for (i in 0 until moves.length()) {
+            val move = moves.optJSONObject(i) ?: continue
+            val from = move.optString("from")
+            val to = move.optString("to")
+            if (from.isEmpty() || to.isEmpty()) continue
+            // The from-key is the proof this move has not run yet.
+            if (!p.contains(from)) continue
+            when (move.optString("t")) {
+                "L" -> e.putLong(to, move.optLong("v"))
+                "I" -> e.putInt(to, move.optInt("v"))
+                "S" -> e.putString(to, move.optString("v"))
             }
             e.remove(from)
         }
