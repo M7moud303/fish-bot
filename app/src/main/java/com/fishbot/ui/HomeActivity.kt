@@ -4404,8 +4404,12 @@ class HomeActivity : Activity(), PageHost {
                     IosTypography.apply(this, Style.BODY)
                     setTextColor(getColor(dev.glasskit.R.color.label))
                     gravity = Gravity.CENTER
-                    background = surface()
-                    setPadding(dp(16), dp(10), dp(16), dp(10))
+                    // The one button, not a card used as one: this press wore the row's frost card material at the
+                    // card radius, so an answer in a dialog was a fourth button shape. ButtonSpec's height and air,
+                    // a pill on its short side.
+                    background = Surface.button(this@HomeActivity)
+                    setPadding(dp(Surface.ButtonSpec.SIDE_DP), dp(4), dp(Surface.ButtonSpec.SIDE_DP), dp(4))
+                    minHeight = dp(Surface.ButtonSpec.HEIGHT_DP)
                     isClickable = true
                     setOnClickListener {
                         com.fishbot.record.FailedFrame.forget(this@HomeActivity, row.id, pending.stepId)
@@ -4536,6 +4540,7 @@ class HomeActivity : Activity(), PageHost {
                     layoutParams = LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
                     ).apply { marginEnd = dp(6) }
+                    maxLines = 2
                 }
             )
         }

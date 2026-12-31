@@ -898,7 +898,12 @@ class EventDetailPage(
             setTextColor(0xFFE8D48A.toInt())
             IosTypography.apply(this, IosTypography.Style.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            // The chip's own surface and numbers, not bare text with a hand-set padding: it read as a word beside
+            // the row, and the one thing it is is a press. Same chip «هش» wears on the same page.
+            background = Surface.pill(activity)
+            gravity = Gravity.CENTER
+            setPadding(dp(Surface.ChipSpec.SIDE_DP), dp(Surface.ChipSpec.VERTICAL_DP),
+                dp(Surface.ChipSpec.SIDE_DP), dp(Surface.ChipSpec.VERTICAL_DP))
             isClickable = true
             isFocusable = true
             setOnClickListener { startStepRepair(step, kind) }
