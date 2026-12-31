@@ -32,6 +32,15 @@ class PressCountTest {
     }
 
     @Test
+    fun theDoorwayKeepsTheRowsStopPointer() {
+        // The card reads «وقف عند الخطوة N من M» from these two, against the path's own step count - so the play
+        // half's stop must not move them.
+        assertEquals("lastStopStep" to "lastStopOfSteps", EventStore.lastStopKeys("rowpath:e1"))
+        assertEquals("lastStopStepPlay" to "lastStopOfStepsPlay", EventStore.lastStopKeys("rowplay:e1"))
+        assertEquals("lastStopStep" to "lastStopOfSteps", EventStore.lastStopKeys("e1"))
+    }
+
+    @Test
     fun theTwoHalvesAreToldApartByThePrefixOnly() {
         assertTrue(EventStore.isPlayHalf("rowplay:e1"))
         assertFalse(EventStore.isPlayHalf("rowpath:e1"))

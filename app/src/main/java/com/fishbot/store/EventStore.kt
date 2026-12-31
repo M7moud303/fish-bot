@@ -314,6 +314,18 @@ object EventStore {
     fun lastRunKey(eventId: String): String = if (isPlayHalf(eventId)) "lastRunPlay" else "lastRun"
 
     /**
+     * The keys one event's stop pointer is written under.
+     *
+     * The same split as [lastRunKey], for the same reason: a hand-started row queues both halves and either can
+     * stop last, so the play half's stop moved the row's «وقف عند الخطوة N من M» away from the doorway's - and the
+     * card reads the doorway's pointer against the path's step count. The play half keeps its own two keys rather
+     * than losing them: it did stop, and where is a fact about that half.
+     */
+    fun lastStopKeys(eventId: String): Pair<String, String> =
+        if (isPlayHalf(eventId)) "lastStopStepPlay" to "lastStopOfStepsPlay"
+        else "lastStopStep" to "lastStopOfSteps"
+
+    /**
      * Whether this event's finish counts as one run of the row.
      *
      * One press is one run. The counters moved per half, so a single press on a row with a play side added two to
@@ -405,9 +417,11 @@ object EventStore {
             }
             // The latest stop's own pointer, written on every stop, blamed or not: which step the run
             // stopped at is what he needs in order to repair it, and that is true of a stop the app
-            // caused. It is a different fact from the reason's step, so it is a different key.
-            if (step > 0) json.put("lastStopStep", step)
-            if (steps > 0) json.put("lastStopOfSteps", steps)
+            // caused. It is a different fact from the reason's step, so it is a different key - and the
+            // play half writes its own, or its stop moved the pointer the card reads away from the doorway's.
+            val (stepKey, ofKey) = lastStopKeys(eventId)
+            if (step > 0) json.put(stepKey, step)
+            if (steps > 0) json.put(ofKey, steps)
             // Written through the same lock as the stats, so it can never race a teach landing on
             // the row and put an old list of steps back over it.
             if (lastRun != null) {
