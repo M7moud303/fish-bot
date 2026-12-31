@@ -25,11 +25,11 @@ class PressSourceMergeTest {
     fun twoPressesFromOneSignalAreTwoPresses() {
         assertFalse(
             "200ms apart on the same button, both from the screen diff",
-            EventRecorder.samePress(t0, 400f, 700f, TapSource.DIFF, t0 + 200L, 400f, 700f, TapSource.DIFF)
+            EventRecorder.samePress(t0, 400f, 700f, TapSource.DIFF, 1, t0 + 200L, 400f, 700f, TapSource.DIFF)
         )
         assertFalse(
             "and the same for two clicks",
-            EventRecorder.samePress(t0, 400f, 700f, TapSource.CLICK, t0 + 200L, 400f, 700f, TapSource.CLICK)
+            EventRecorder.samePress(t0, 400f, 700f, TapSource.CLICK, 1, t0 + 200L, 400f, 700f, TapSource.CLICK)
         )
     }
 
@@ -37,19 +37,33 @@ class PressSourceMergeTest {
     fun onePressSeenByBothSignalsIsOnePress() {
         assertTrue(
             "the click and the diff of one press",
-            EventRecorder.samePress(t0, 400f, 700f, TapSource.CLICK, t0 + 200L, 400f, 700f, TapSource.DIFF)
+            EventRecorder.samePress(t0, 400f, 700f, TapSource.CLICK, 1, t0 + 200L, 400f, 700f, TapSource.DIFF)
         )
         assertTrue(
             "in the other order too",
-            EventRecorder.samePress(t0, 400f, 700f, TapSource.DIFF, t0 + 200L, 400f, 700f, TapSource.CLICK)
+            EventRecorder.samePress(t0, 400f, 700f, TapSource.DIFF, 1, t0 + 200L, 400f, 700f, TapSource.CLICK)
         )
     }
 
     @Test
     fun theWindowStillMatters() {
         // Outside 250ms it is a later press whatever reported it.
-        assertFalse(EventRecorder.samePress(t0, 400f, 700f, TapSource.CLICK, t0 + 300L, 400f, 700f, TapSource.DIFF))
+        assertFalse(EventRecorder.samePress(t0, 400f, 700f, TapSource.CLICK, 1, t0 + 300L, 400f, 700f, TapSource.DIFF))
         // And further than 60px away it is a press somewhere else.
-        assertFalse(EventRecorder.samePress(t0, 400f, 700f, TapSource.CLICK, t0 + 200L, 900f, 700f, TapSource.DIFF))
+        assertFalse(EventRecorder.samePress(t0, 400f, 700f, TapSource.CLICK, 1, t0 + 200L, 900f, 700f, TapSource.DIFF))
+    }
+
+    @Test
+    fun onePressAbsorbsOneReportAndNoMore() {
+        // A fast double tap arrives CLICK, DIFF, CLICK, DIFF inside one window. The second CLICK differs from the
+        // DIFF before it, so without a cap it merged into the first step - one step taught where the game needs two.
+        assertFalse(
+            "a press that already absorbed a report took another",
+            EventRecorder.samePress(t0, 400f, 700f, TapSource.DIFF, 2, t0 + 150L, 400f, 700f, TapSource.CLICK)
+        )
+        // And a press that has absorbed nothing yet still merges its one report.
+        assertTrue(
+            EventRecorder.samePress(t0, 400f, 700f, TapSource.DIFF, 1, t0 + 150L, 400f, 700f, TapSource.CLICK)
+        )
     }
 }

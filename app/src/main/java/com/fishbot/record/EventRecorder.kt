@@ -381,17 +381,22 @@ object EventRecorder {
      * Time and distance alone were not enough: they are the same for a press of each signal - which is one press -
      * and for two presses of the same signal, which are two presses of one button. A double press merged into one
      * step taught a path that presses once where the game needs two.
+     *
+     * And a differing source is not enough on its own either: a fast double tap arrives CLICK, DIFF, CLICK, DIFF
+     * inside one window, so the second CLICK differs from the DIFF before it and merged into the first step. One
+     * press absorbs one report - `lastPresses < 2` - which is what the merge is for.
      */
     fun samePress(
         lastTs: Long,
         lastX: Float,
         lastY: Float,
         lastSource: TapSource,
+        lastPresses: Int,
         now: Long,
         x: Float,
         y: Float,
         source: TapSource
-    ): Boolean = lastSource != source && now - lastTs < DEDUPE_MS &&
+    ): Boolean = lastPresses < 2 && lastSource != source && now - lastTs < DEDUPE_MS &&
         kotlin.math.abs(lastX - x) < DEDUPE_PX && kotlin.math.abs(lastY - y) < DEDUPE_PX
 
     private const val DEDUPE_MS = 250L
@@ -604,7 +609,7 @@ object EventRecorder {
         val now = System.currentTimeMillis()
         synchronized(tapsLock) {
             val last = taps.lastOrNull()
-            if (last != null && samePress(last.ts, last.x, last.y, last.source, now, x, y, source)) {
+            if (last != null && samePress(last.ts, last.x, last.y, last.source, last.presses, now, x, y, source)) {
                 // One press seen twice by two signals, not two presses: the step keeps a count and
                 // says so, so he can see that a press was merged. The count belongs to that press,
                 // not to the session: a running total was attached to every later step as well, so

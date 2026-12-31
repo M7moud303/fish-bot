@@ -218,4 +218,29 @@ class TeachTapTest {
 
         assertEquals("one press reported by two signals is one step", 1, steps.size)
     }
+
+    @Test
+    fun aFastDoubleTapIsTwoSteps() {
+        // 150ms apart, the reports arrive CLICK, DIFF, CLICK, DIFF inside one window: each press absorbs exactly one
+        // report from the other signal, and the second press is a step of its own however close it comes.
+        val recorder = EventRecorder
+        recorder.start()
+        val x = 450f
+        val y = 600f
+        recorder.onFrame(markedFrame(1, listOf((x / 3f) to (y / 3f))), System.currentTimeMillis(), 3f)
+        Thread.sleep(4)
+        recorder.onTap(x, y, TapSource.CLICK)
+        Thread.sleep(150)
+        recorder.onTap(x, y, TapSource.DIFF)
+        Thread.sleep(150)
+        recorder.onTap(x, y, TapSource.CLICK)
+        Thread.sleep(150)
+        recorder.onTap(x, y, TapSource.DIFF)
+        val steps = recorder.stop()
+        val taps = EventRecorder.tapsSnapshot()
+
+        assertEquals("a fast double tap is two steps", 2, steps.size)
+        assertEquals("two presses were recorded", 2, taps.size)
+        assertEquals("each absorbed exactly one report", listOf(2, 2), taps.map { it.presses })
+    }
 }
