@@ -873,6 +873,11 @@ object EventRecorder {
                 // back short. A search made at [proofThreshold] can only report scores at or above it,
                 // which made `weakProof` impossible and the sentence for a picture that cannot find
                 // itself unreachable - the same impossible comparison AccountResolver had.
+                // What that costs, and why the prior is separated from the proof: a search at the floor
+                // settles on the first scale that clears the floor, not on the best one across scales - the
+                // same trade AccountIdentity already makes - so its placement is a measurement and not a
+                // place to start a run from. Only a proof that cleared the step's own bar is used as the
+                // match prior below.
                 val measured = if (frame != null && anchor != null) {
                     runCatching {
                         TemplateMatcher.find(
