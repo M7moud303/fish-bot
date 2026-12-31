@@ -42,6 +42,17 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     private var rowsLoaded = false
     private var rowsLoading = false
 
+    /**
+     * Whether the read that set [rowsLoaded] failed.
+     *
+     * Three states, not two: a fresh install has no rows, a page that has not read them says so, and a read that
+     * threw is neither. Collapsing the throw into an empty list told him he had taught nothing while his rows were
+     * on disk, and [rowsLoaded] being true meant the page never asked again while it was open - so he re-taught rows
+     * that were still there. CaptureService already treats the same call as one that fails and stops the run with
+     * «المسارات المتعلمة مش مقروءة».
+     */
+    private var rowsFailed = false
+
     /** The account the last rows read was for, so a page without one in hand can still load. */
     private var rowsAccountId: String = ""
 
@@ -63,13 +74,14 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         if (rowsLoaded || rowsLoading) return
         rowsLoading = true
         Thread {
-            val loaded = runCatching {
-                com.fishbot.store.EventRows.list(context, id)
-            }.getOrElse { emptyList() }
+            // The Result, not its value: a read that throws is "I could not read it", which is not "he has none".
+            val read = runCatching { com.fishbot.store.EventRows.list(context, id) }
             post {
                 rowsLoading = false
+                // Loaded either way, so a failing read does not retry in a loop while the page is open.
                 rowsLoaded = true
-                rowsInHand = loaded
+                rowsFailed = read.isFailure
+                rowsInHand = read.getOrDefault(emptyList())
                 then()
             }
         }.start()
@@ -990,6 +1002,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             return
         }
         val rows = rowsInHand
+        if (rowsFailed) {
+            root.addView(sub(ROWS_FAILED_LINE))
+            return
+        }
         if (rows.isEmpty()) {
             root.addView(sub("مفيش أحداث متعلمة لسه"))
             return
@@ -1357,6 +1373,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // store read there would run a migration pass on the main thread on first use after install.
         val rows = rowsInHand
         root.addView(sectionHeader("نافذة الأحداث (${rows.size})"))
+        if (rowsFailed) {
+            // No «علّم صف جديد» over it: the press is not the fix, the read is.
+            root.addView(sub(ROWS_FAILED_LINE))
+            return
+        }
         if (rows.isEmpty()) {
             root.addView(sub("مفيش صفوف متعلّمة لسه"))
         } else {
@@ -2540,3 +2561,11 @@ internal fun eventStatusLine(benched: Boolean, review: Boolean): String = when {
     review -> "محل نظر — راجعه قبل ما تعتمد عليه"
     else -> "متعلّم وجاهز"
 }
+
+/**
+ * Said when the rows could not be read, which is not the same state as having none.
+ *
+ * A fresh install has no rows and says so; a read that threw says this, and the page offers nothing to press
+ * because the press is not the fix - the read is.
+ */
+private const val ROWS_FAILED_LINE = "الصفوف مش مقروءة — القراءة فشلت. اقفل الصفحة وافتحها تاني"
