@@ -183,7 +183,7 @@ class EventDetailPage(
             text = "✓"
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
-            textSize = 15f
+            IosTypography.apply(this, IosTypography.Style.BODY)
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(6) }
         }
         val pill = LinearLayout(activity).apply {

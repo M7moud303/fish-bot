@@ -197,7 +197,7 @@ class HomeActivity : Activity(), PageHost {
                 setText(text)
                 setTextColor(android.graphics.Color.WHITE)
                 setBackgroundColor(android.graphics.Color.BLACK)
-                textSize = 12f
+                com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
                 setPadding(32, 120, 32, 32)
                 setTextIsSelectable(true)
             }
@@ -1242,7 +1242,7 @@ class HomeActivity : Activity(), PageHost {
         if (hint != null) {
             cell.addView(TextView(this).apply {
                 text = hint
-                textSize = 7.5f
+                com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
                 gravity = android.view.Gravity.CENTER
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -3778,7 +3778,7 @@ class HomeActivity : Activity(), PageHost {
             // lens was off, which reads as a day with no faults.
             text = com.fishbot.record.AppLog.report(this@HomeActivity, 400)
             setTextColor(getColor(dev.glasskit.R.color.label))
-            textSize = 10f
+            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
             setTextIsSelectable(true)
             setPadding(dp(4), dp(8), dp(4), dp(4))
         }
@@ -3969,7 +3969,7 @@ class HomeActivity : Activity(), PageHost {
         header.addView(TextView(this).apply {
             text = "الأحداث"
             setTextColor(0xFFFFFFFF.toInt())
-            textSize = 16f
+            IosTypography.apply(this, Style.HEADLINE)
             setTypeface(typeface, Typeface.BOLD)
             // RTL: START is the right edge, which is where «الأحداث» sits; the pill takes END.
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
@@ -3988,7 +3988,7 @@ class HomeActivity : Activity(), PageHost {
         header.addView(TextView(this).apply {
             text = "الكل"
             setTextColor(0xFFFFFFFF.toInt())
-            textSize = 12f
+            IosTypography.apply(this, Style.CAPTION)
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             // «انا اللون الاخضر عايزه يكون مجسم مبلور»: the pill is a piece, not a drawn outline.
@@ -4098,7 +4098,7 @@ class HomeActivity : Activity(), PageHost {
                 addView(TextView(this@HomeActivity).apply {
                     text = row.name
                     setTextColor(0xFFFFFCF4.toInt())
-                    textSize = 15f
+                    IosTypography.apply(this, Style.BODY)
                     setTypeface(typeface, Typeface.BOLD)
                     gravity = Gravity.END
                 })
