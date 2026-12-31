@@ -3520,7 +3520,21 @@ class CaptureService : Service() {
         endFarm()
         modeRunner = null
         modeId = null
-        TapGate.runActive = false
+        // The gate is closed with the reason, not only disarmed. The page reads TapGate.stopReason for
+        // «وقفت: …» - why the last run stopped - and this door wrote nothing there: it set runActive
+        // alone, so after a mode or a farm that finished its own path the page kept the PREVIOUS run's
+        // reason under that word, a fault he had already dealt with, while the record, the ledger and
+        // the notification all carried the real one. Nothing clears the field at the start of a hand
+        // started mode either - the one clear is the autopilot switch being turned on - so the stale
+        // sentence outlived the run it was about.
+        //
+        // close() also restores monitor-only, which is the rule it states for every stop path ("after
+        // any stop the app must refuse touches until a run explicitly arms it again") and which this
+        // door had been the exception to. Nothing after it presses: the runner is gone, and the paths
+        // that do arm a run - the flow's per-frame read and the mode's own start - set the flag
+        // themselves. The farm is not affected: it does not come through here between rounds, on
+        // purpose, and says so at afterFarmRun.
+        TapGate.close(reason)
         // The hand start armed the session; the switch he set is the one that governs from here.
         autopilotEnabled = config.autopilot
         ModeRun.finish()
