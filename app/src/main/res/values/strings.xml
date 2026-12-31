@@ -53,7 +53,7 @@
     <string name="msg_stopping">بوقف الالتقاط…</string>
     <string name="msg_rec_on">بدأ التسجيل — الصور بتتحفظ جوّه التطبيق، وتشوفها من «الصور المسجلة». مش في الاستوديو</string>
     <string name="msg_rec_off">وقف التسجيل — %1$s</string>
-    <string name="msg_a11y_off">الخدمة مش مفعّلة — فعّلها من إعدادات إمكانية الوصول (Accessibility)</string>
+    <string name="msg_a11y_off">الخدمة مش مفعّلة — فعّلها من إعدادات إمكانية الوصول (Accessibility)، وتلاقي التطبيق تحت «التطبيقات التي تم تنزيلها» في آخر القائمة</string>
     <string name="msg_swiping">بجرّب السحب…</string>
     <string name="msg_swipe_ok">السحب اشتغل</string>
     <string name="msg_swipe_cancelled">السحب اتلغى</string>
