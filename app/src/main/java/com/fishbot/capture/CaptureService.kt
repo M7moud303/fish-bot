@@ -1256,6 +1256,15 @@ class CaptureService : Service() {
         // push the app into safe mode instead of stopping it - the button made things worse.
         if (intent?.action == ACTION_STOP) {
             log("stop from notification")
+            // This action is the teach's stop control too: with the bubble switched off - the ordinary state,
+            // and the one the app's own sentence is written for - the words he reads are ««إيقاف التشغيل» من
+            // إشعار 303». It ended the capture and left the teach recording: the taps kept arriving with no
+            // frame to make a picture from, so every step written after it was a step that could never match,
+            // and the accessibility tap capture stayed on with nothing on screen saying a teach was live.
+            // The teach is saved first, through the same door its own stop uses, and the session ends after it.
+            if (com.fishbot.record.EventRecorder.active && com.fishbot.record.AutoRecord.hasTarget()) {
+                runCatching { com.fishbot.record.AutoRecord.stopAndSave(this) }
+            }
             abortRun("إيقاف من الإشعار")
             return START_NOT_STICKY
         }
