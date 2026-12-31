@@ -3568,6 +3568,15 @@ class HomeActivity : Activity(), PageHost {
                 if (batteryFree) "مفتوح — النظام سايب البوت يشتغل" else "مقفول — دوس تفتحه"
             ) {
                 android.widget.Toast.makeText(this, askIgnoreBattery(), android.widget.Toast.LENGTH_LONG).show()
+            }.apply {
+                // A row that reads «مفتوح» is not a press. The overlay row above is built the same way and
+                // already refuses to be pressed once it is granted; this one opened the system's battery
+                // page over a switch that was already set and then told him «دوس «مش محسّن» وارجع» about
+                // the one thing he had done. The sentence belongs to the screen, so it goes with it.
+                if (batteryFree) {
+                    isClickable = false
+                    isFocusable = false
+                }
             }
         )
         preconditions()?.let { card.addView(it) }
