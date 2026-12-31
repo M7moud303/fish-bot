@@ -327,9 +327,14 @@ class FlowRunner(
 
     private fun targetsFor(label: String): List<TemplateMatcher.Target> {
         if (label.isBlank()) return emptyList()
-        if (!treeUsable()) return emptyList()
+        // One read of the tree for the check and for the words the press is aimed from: two accessors are two
+        // moments, and a window-state change between them (a notification, a chat head, a system dialog) aimed the
+        // press from another app's words while the freshness check passed on the game's. Inert on his game, whose
+        // tree carries no text and whose steps have no label - live on any game whose tree has words.
+        val tree = TreeSnapshot.taken()
+        if (!treeUsable(tree)) return emptyList()
         val wanted = label.trim().lowercase()
-        val nodes = TreeSnapshot.nodes.filter {
+        val nodes = tree.nodes.filter {
             it.width > 0 && it.height > 0 && it.text.isNotBlank()
         }
         // Exactly the word first.
