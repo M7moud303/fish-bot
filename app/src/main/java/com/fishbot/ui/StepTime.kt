@@ -20,6 +20,23 @@ object StepTime {
     fun seconds(ms: Long): String = ((ms.coerceAtLeast(0L) + 500L) / 1000L).toString()
 
     /**
+     * A measured wait, in seconds - and with a tenth under ten seconds, because a wait is not a budget.
+     *
+     * `seconds` rounds to the nearest whole second, which is right for a step's timeout: a budget of 12000 is «12»
+     * and nobody wants «11.8». A *wait* is a different number: it runs from the step's start to the match, the step
+     * starts at the last press plus the learned gap, and frames arrive about two and a half times a second - so the
+     * first lock after a step starts has waited under 400ms, which is the ordinary case and not an edge. Rounded,
+     * that prints «0 ثانية» and a 900ms wait prints «1 ثانية»: the row would erase exactly the difference it exists
+     * to show, a step found on its first look against one that took its time.
+     *
+     * Ten seconds is where the tenth stops mattering and the whole number reads better.
+     */
+    fun waited(ms: Long): String {
+        val safe = ms.coerceAtLeast(0L)
+        return if (safe < 10_000L) String.format(java.util.Locale.US, "%.1f", safe / 1000.0) else seconds(safe)
+    }
+
+    /**
      * Which number is in force, and whose it is.
      *
      * Two cases and no third: a stored override inside the bounds is his, and anything else means the

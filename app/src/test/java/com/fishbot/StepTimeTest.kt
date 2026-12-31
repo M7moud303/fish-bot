@@ -63,4 +63,18 @@ class StepTimeTest {
         assertTrue("the floor is not said", words.contains(StepTime.seconds(EventRows.MIN_TIMEOUT_MS)))
         assertTrue("the ceiling is not said", words.contains(StepTime.seconds(EventRows.MAX_TIMEOUT_MS)))
     }
+
+    @Test
+    fun aWaitUnderOneFrameIsNotRoundedAway() {
+        // Frames arrive about two and a half times a second, so the first lock after a step starts has waited under
+        // 400ms - the ordinary case. Rounded to whole seconds that reads «0 ثانية», and 900ms reads «1 ثانية»: the
+        // row would erase the difference it exists to show.
+        assertEquals("0.4", StepTime.waited(400L))
+        assertEquals("0.9", StepTime.waited(900L))
+        assertEquals("2.5", StepTime.waited(2_500L))
+        // A budget still reads as whole seconds, which is what seconds() is for.
+        assertEquals("12", StepTime.waited(12_000L))
+        // And a negative cannot reach the row as a minus.
+        assertEquals("0.0", StepTime.waited(-5L))
+    }
 }

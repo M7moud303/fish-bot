@@ -1330,7 +1330,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             // number - the line's own `-` for a press whose window never opened - is shown as it is, rather than as a
             // zero that would read as a measured wait.
             row("الانتظار", fields["waited"]?.let { raw ->
-                raw.toLongOrNull()?.let { StepTime.seconds(it) + " ثانية" } ?: raw
+                raw.toLongOrNull()?.let { StepTime.waited(it) + " ثانية" } ?: raw
             })
         }.ifBlank { line }
         val box = LinearLayout(context).apply {
