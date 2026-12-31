@@ -2880,8 +2880,19 @@ class HomeActivity : Activity(), PageHost {
         }
     }
 
-    /** Closes a page standing on the door, for the page itself: it leaves the way the shell leaves. */
+    /**
+     * Closes a page standing on the door, for the page itself: it leaves the way the shell leaves.
+     *
+     * Which is two steps, not one. The shell's chevron and its swipe both stop the teach that belongs
+     * to the page going away before they close it, and this door did not - so on Android 13 and up,
+     * where the page's own back callback is registered after home's and the platform calls the most
+     * recently registered one, the back gesture was the one exit that closed a page and left its
+     * recording running with the page that started it gone. The stop is safe for the one page that
+     * closes itself on purpose: the event's own page starts a teach that belongs to no page, so there
+     * is nothing of its to stop, and the ownership check is what says so.
+     */
     fun closePageOverHome(tag: String) {
+        stopTeachOfPage(tag)
         closeOverHome(tag)
     }
 
