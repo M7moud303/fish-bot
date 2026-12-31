@@ -86,10 +86,13 @@ object LedgerShare {
             return null
         }
 
-        val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
-            .format(java.util.Date())
-        val todayFull = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-        val todayShort = java.text.SimpleDateFormat("MM-dd", java.util.Locale.US).format(java.util.Date())
+        // The day the app is on, not the calendar date of this instant. Formatted from the clock, the head said the
+        // 1st at 02:00 while the file's own «today» window - which now starts at the hour he set - started on the 31st,
+        // so the file contradicted itself two hundred lines apart.
+        val dayKeyToday = TodaySource.dayKey(context)
+        val day = dayKeyToday.replace("-", "")
+        val todayFull = dayKeyToday
+        val todayShort = dayKeyToday.substringAfter("-", dayKeyToday)
         // Both reason logs carry a date per line and were read whole: their counts sat beside «ledger lines N
         // today», so a whole history read as one day, and on a quiet morning the printed tail was all
         // yesterday's under a heading that said today.
