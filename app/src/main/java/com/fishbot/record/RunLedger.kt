@@ -455,6 +455,16 @@ object RunLedger {
     ): String = "t=$at teach=1 event=${clean(event)} acct=${clean(acct)} step=${clean(step)} " +
         "threshold=${bar(threshold)} control=${if (controlKept) "kept" else "new"} from=${bar(from)}"
 
+    /**
+     * Whether a teach moved the bar, which is the only teach worth a line.
+     *
+     * A step whose bar came back at the number it had says nothing the query can use, and a twenty-step teach wrote
+     * twenty lines into a file with a front trim - a re-teach pushed the run's own lines out of the window being
+     * read. A bar there was none of before (`-`) did not move either: the step is new, not raised.
+     */
+    fun barMoved(from: Double, threshold: Double): Boolean =
+        from >= 0.0 && kotlin.math.abs(from - threshold) > 1e-9
+
     /** Queues a teach. Same queue and same shape as [pressElsewhere]. */
     fun teach(
         context: Context,

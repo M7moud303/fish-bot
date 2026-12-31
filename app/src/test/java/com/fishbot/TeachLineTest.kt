@@ -51,6 +51,17 @@ class TeachLineTest {
     }
 
     @Test
+    fun onlyATeachThatMovedTheBarIsWritten() {
+        // A re-teach that came back at the number the step had says nothing the query can use, and twenty of them
+        // pushed the run's own lines out of a file with a front trim.
+        assertFalse(RunLedger.barMoved(from = 0.9, threshold = 0.9))
+        assertTrue(RunLedger.barMoved(from = 0.9, threshold = 0.8))
+        assertTrue(RunLedger.barMoved(from = 0.8, threshold = 0.9))
+        // A step that had no bar before is new, not raised.
+        assertFalse(RunLedger.barMoved(from = -1.0, threshold = 0.8))
+    }
+
+    @Test
     fun aValueWithASeparatorInItCannotSplitTheLine() {
         val written = RunLedger.teachLine(
             at = 1L, event = "rowpath:e1", acct = "a=1", step = "path-0",

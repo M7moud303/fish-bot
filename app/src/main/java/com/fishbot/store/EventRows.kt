@@ -1643,12 +1643,15 @@ object EventRows {
             // The teach itself, as a line: the file could not state one, so a bar rising and a step missing had
             // nothing between them and the query could only report a coincidence. from and threshold here are the
             // answer - equal means the carry kept the raise, different means the bar went back to the taught number.
-            com.fishbot.record.RunLedger.teach(
-                context, System.currentTimeMillis(), rowId, accountId, "$kind-$i",
-                threshold = fresh.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP),
-                controlKept = same != null,
-                from = oldBar
-            )
+            val taughtBar = fresh.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP)
+            if (com.fishbot.record.RunLedger.barMoved(oldBar, taughtBar)) {
+                com.fishbot.record.RunLedger.teach(
+                    context, System.currentTimeMillis(), rowId, accountId, "$kind-$i",
+                    threshold = taughtBar,
+                    controlKept = same != null,
+                    from = oldBar
+                )
+            }
             // Whatever the old step in this slot said, a step with no picture is optional: there is
             // nothing for the bot to look for, so it can only be passed over.
             if (crop == null) fresh.put("fallback", "skip")

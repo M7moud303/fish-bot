@@ -842,12 +842,15 @@ object ModeCatalogue {
             }
             // The teach itself, the row path's own line: a mode's bar rising and a step missing had nothing between
             // them in the file, so the query could only report a coincidence.
-            RunLedger.teach(
-                context, System.currentTimeMillis(), modeId, accountId, "$kind-$i",
-                threshold = fresh.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP),
-                controlKept = carriedStep != null,
-                from = oldBar
-            )
+            val taughtBar = fresh.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP)
+            if (RunLedger.barMoved(oldBar, taughtBar)) {
+                RunLedger.teach(
+                    context, System.currentTimeMillis(), modeId, accountId, "$kind-$i",
+                    threshold = taughtBar,
+                    controlKept = carriedStep != null,
+                    from = oldBar
+                )
+            }
             array.put(fresh)
             // The same shape the row path writes: a block that repeats, from this step to the one
             // marked loopEnd.
