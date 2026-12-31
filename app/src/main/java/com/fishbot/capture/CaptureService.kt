@@ -3217,8 +3217,14 @@ class CaptureService : Service() {
      * one that belongs to another app, answers false - a word on a chat notification is not a
      * purchase on the game's screen.
      */
-    private fun purchaseOnScreen(): Boolean =
-        treeIsTheGames() && PopupGate.purchaseOffered(TreeSnapshot.nodes)
+    private fun purchaseOnScreen(): Boolean {
+        // One read of the tree for both halves: the freshness and package check and the words below are two
+        // facts about one screen, and two accessors are two moments. A walk landing between them judged a
+        // purchase sheet by another screen's nodes - the direction that costs him is the sheet's words read
+        // off a tree that no longer holds them, and the run carries on to the button the guard is second to.
+        val tree = TreeSnapshot.taken()
+        return treeIsTheGames(tree) && PopupGate.purchaseOffered(tree.nodes)
+    }
 
     /**
      * The mode's used-up picture, or null when he has not confirmed one yet.
@@ -3232,14 +3238,14 @@ class CaptureService : Service() {
      * The tree in hand is fresh and is the game's - the same condition the runner refuses to act
      * without, repeated here because that one is private to it.
      */
-    private fun treeIsTheGames(maxAgeMs: Long = 2_000L): Boolean {
-        if (TreeSnapshot.nodes.isEmpty() || TreeSnapshot.takenAtUp <= 0L) return false
+    private fun treeIsTheGames(tree: TreeSnapshot.Snap, maxAgeMs: Long = 2_000L): Boolean {
+        if (tree.nodes.isEmpty() || tree.atUp <= 0L) return false
         // The monotonic clock, like the tree's own label check and the runner's: a duration, not a date.
-        if (android.os.SystemClock.elapsedRealtime() - TreeSnapshot.takenAtUp > maxAgeMs) return false
+        if (android.os.SystemClock.elapsedRealtime() - tree.atUp > maxAgeMs) return false
         // Asked the way the runner asks it: the game is a family, not the one id the profile names
         // first, and a package nothing can identify is allowed rather than refused - a wrong refusal
         // costs the purchase sheet, and "cannot tell" must never block.
-        val pkg = TreeSnapshot.packageName
+        val pkg = tree.pkg
         if (pkg.isEmpty()) return true
         return runCatching { AutoRecord.isTheGamePackage(this, pkg) }.getOrDefault(true)
     }
