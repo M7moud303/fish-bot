@@ -311,11 +311,15 @@ object LedgerShare {
         // the active account.
         //
         // Printed even when it is zero. A header that drops a field when its value is zero reads as a fault,
-        // and «0 min · 0 events» is the truth about a day that has not played yet - the same reason the log
+        // and «0 min · 0 credited» is the truth about a day that has not played yet - the same reason the log
         // and safety counts are printed as counts rather than left out when they are small.
         val playedMinutes = runCatching { PlayBudget.minutesToday(context) }.getOrDefault(0)
         val playedEvents = runCatching { PlayBudget.eventsToday(context) }.getOrDefault(0)
-        head.appendLine("played today " + playedMinutes + " min · " + playedEvents + " events")
+        // «credited», not «events»: this number is the credit PlayBudget counts for a run that played, and the
+        // ledger's own event count twelve lines below counts event=done lines - a failed event writes one and earns
+        // no credit. Two numbers both called «events» and four apart in the same header is a pair he tries to
+        // reconcile and cannot. Each says what it counts now: credited runs beside the minutes, event runs below.
+        head.appendLine("played today " + playedMinutes + " min · " + playedEvents + " credited")
         // Runs, and how many of them the phone ended rather than the app. A killed run writes no end
         // line, and without this count the file reads as a day of clean runs.
         //
@@ -854,7 +858,7 @@ object LedgerShare {
     fun eventPresses(lines: List<String>): String {
         val done = lines.filter { field(it, "event=") == "done" }
         val fails = lines.filter { field(it, "event=") == "fail" }
-        if (done.isEmpty() && fails.isEmpty()) return "events —"
+        if (done.isEmpty() && fails.isEmpty()) return "event runs —"
         // A dry pass that stopped is not a failed event: a monitor pass and a rehearsal press nothing by
         // construction, so counting their stops turned a day of him inspecting rows into a day the bot
         // walked its events and broke on them - the same reason the done half excludes them.
@@ -879,7 +883,9 @@ object LedgerShare {
         val failed = blamedFails.size
         val zero = ended.count { field(it, "presses=")?.toIntOrNull() == 0 }
         val pressed = ended.count { (field(it, "presses=")?.toIntOrNull() ?: 0) > 0 }
-        val head = "events " + ended.size + " · finished " + finished +
+        // «event runs», because that is what it counts: every event=done line of the day, failed ones included.
+        // The header's «credited» counts what he earned, and this counts what the day did.
+        val head = "event runs " + ended.size + " · finished " + finished +
             (if (failed > 0) " · failed " + failed else "") +
             (if (stopped > 0) " · stopped " + stopped else "") +
             " · pressed " + pressed + " · zero-press " + zero
