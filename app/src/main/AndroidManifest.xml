@@ -81,10 +81,20 @@
         </activity>
 
         <!-- No launcher filter of its own: the launcher activity in :diag starts it by name, so
-             there is one entry point and one place a dying app is reported. -->
+             there is one entry point and one place a dying app is reported.
+
+             Not exported. It was, with no filter and no permission, and handleStartIntent reads an extra called
+             home_start_capture and starts a capture with it - so any app on the phone could send an explicit intent
+             to this component and stage a session: the system's consent in front of him, and auto-record playing
+             after it. TapGate, SafetyCheck and the start gates keep the presses inside the app; this was a door in
+             from outside with no question asked.
+
+             What still opens it: LauncherActivity in :diag is exported and holds the LAUNCHER filter, the bubble
+             notification's «افتح التطبيق» is a PendingIntent the app makes itself, and AutoRecord's start is an
+             intent from this process. Same uid, so :diag reaches a non-exported component of the same app. -->
         <activity
             android:name="com.fishbot.ui.HomeActivity"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleTop" />
 
         <!-- A sub-page is a window over home: transparent, and with no window animation of its
