@@ -1,6 +1,5 @@
 {
   "maxDepth": 560,
-  "ignoreFirstMeters": 15,
   "catchLimit": 10,
   "seats": 5,
   "tapDurationMs": 60,

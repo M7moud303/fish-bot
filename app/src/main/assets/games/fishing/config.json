@@ -1,7 +1,6 @@
 {
   "maxDepth": 560,
   "avoidUntilDepth": 300,
-  "ignoreFirstMeters": 15,
   "catchLimit": 10,
   "seats": 5,
   "seatStartDepth": 15,

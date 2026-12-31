@@ -13,7 +13,6 @@ import org.json.JSONObject
 /** Every tunable number of the spear-fishing event, read from assets/config.json. */
 data class BotConfig(
     val maxDepth: Int = 560,
-    val ignoreFirstMeters: Int = 15,
     val seats: Int = 5,
     val tapDurationMs: Long = 60L,
     val swipeDurationMs: Long = 300L,
@@ -176,7 +175,6 @@ object BotConfigLoader {
         }
         return BotConfig(
             maxDepth = o.optInt("maxDepth", d.maxDepth),
-            ignoreFirstMeters = o.optInt("ignoreFirstMeters", d.ignoreFirstMeters),
             seats = o.optInt("seats", d.seats),
             tapDurationMs = o.optLong("tapDurationMs", d.tapDurationMs),
             swipeDurationMs = o.optLong("swipeDurationMs", d.swipeDurationMs),
@@ -324,7 +322,6 @@ object BotConfigLoader {
      */
     fun rangeOf(key: String): ClosedFloatingPointRange<Double>? = when (key) {
         "maxDepth" -> 1.0..10000.0
-        "ignoreFirstMeters" -> 0.0..10000.0
         "seats" -> 1.0..100.0
         "tapDurationMs" -> 1.0..5000.0
         "swipeDurationMs" -> 1.0..10000.0
@@ -358,7 +355,7 @@ object BotConfigLoader {
     ): Boolean {
         if (numericRefusal(key, value) != null) return false
         val stored: Any = when (key) {
-            "maxDepth", "ignoreFirstMeters", "seats" -> value.toInt()
+            "maxDepth", "seats" -> value.toInt()
             "tapDurationMs", "swipeDurationMs" -> value.toLong()
             "matchThreshold" -> value
             else -> return false
