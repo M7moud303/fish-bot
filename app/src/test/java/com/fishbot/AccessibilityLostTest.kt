@@ -45,6 +45,20 @@ class AccessibilityLostTest {
     }
 
     @Test
+    fun aTeachWithNoCaptureBehindItIsStillCancelled() {
+        // The session that fell back to no images has no capture service at all: it records from the
+        // accessibility service's own screenshots, so activeService is null and there is no projection
+        // to spare. Nothing else ends it - its ceiling is checked in onFrame, and the frames came from
+        // the service that just died - so it stayed «بيسجّل» for ever and refused every later teach.
+        assertEquals(Action.CANCEL_TEACH, AccessibilityLost.decideWithoutCapture(teachLive = true))
+    }
+
+    @Test
+    fun noCaptureAndNoTeachDecidesNothing() {
+        assertEquals(Action.NOTHING, AccessibilityLost.decideWithoutCapture(teachLive = false))
+    }
+
+    @Test
     fun nothingIsDecidedWhenNothingIsRunning() {
         assertEquals(
             Action.NOTHING,

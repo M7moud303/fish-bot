@@ -28,6 +28,20 @@ object AccessibilityLost {
         CANCEL_TEACH_AND_END_RUN
     }
 
+    /**
+     * What a lost service has to end when there is no capture service at all.
+     *
+     * The capture service is the only place a run lives, so with none there is nothing but a teach -
+     * and a teach is not the capture. It records from the accessibility service's own screenshots,
+     * which is what makes a session with no images possible in the first place: the capture that never
+     * came up, or the consent that was never asked, still leaves him a session. With the accessibility
+     * service gone, that session has no taps and no frames, and nothing else ends it - its own ceiling
+     * is checked in EventRecorder.onFrame, and the frames came from the service that just died. It is
+     * cancelled here for the same reason [decide] cancels one that has a capture behind it.
+     */
+    fun decideWithoutCapture(teachLive: Boolean): Action =
+        if (teachLive) Action.CANCEL_TEACH else Action.NOTHING
+
     fun decide(captureRunning: Boolean, teachLive: Boolean, runLive: Boolean): Action = when {
         !captureRunning -> Action.NOTHING
         teachLive && runLive -> Action.CANCEL_TEACH_AND_END_RUN

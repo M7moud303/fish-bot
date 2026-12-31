@@ -341,7 +341,29 @@ class CaptureService : Service() {
          */
         @JvmStatic
         fun onAccessibilityLost() {
-            val service = activeService ?: return
+            val service = activeService
+            // A teach can be live with no capture service behind it at all: the session that fell back
+            // to no images records from the accessibility service's own screenshots, so nothing ever
+            // started a capture and there is no activeService to ask. This function returned at this
+            // line before the teach was ever looked at, and nothing else ends that session - its own
+            // six-minute ceiling is checked in EventRecorder.onFrame, and the frames came from the
+            // service that just died. So it sat saying «بيسجّل» with nothing recording, every later
+            // teach was refused as ALREADY_RECORDING, and the automatic session could not start. No
+            // projection is at stake here, because there is none: the teach goes, and a capture - if
+            // one ever exists - is left alone.
+            if (service == null) {
+                if (AccessibilityLost.decideWithoutCapture(EventRecorder.active) ==
+                    AccessibilityLost.Action.CANCEL_TEACH
+                ) {
+                    // The service is still the instance here - FishAccessibilityService.onDestroy
+                    // calls this before it lets go of it - so the line has somewhere to go.
+                    FishAccessibilityService.instance?.let {
+                        SafetyLog.write(it, "accessibility: the service went away - the teach cannot record")
+                    }
+                    cancelTeach()
+                }
+                return
+            }
             // What has to end is a decision of its own, in AccessibilityLost, so it can be tested
             // without a service: this function only does it.
             val action = AccessibilityLost.decide(
@@ -358,15 +380,26 @@ class CaptureService : Service() {
                 action == AccessibilityLost.Action.CANCEL_TEACH_AND_END_RUN
             ) {
                 service.log("accessibility: the service went away - the teach cannot record")
-                runCatching { EventRecorder.cancel() }
-                runCatching { AutoRecord.cancelModeRecord() }
-                runCatching { LiveStatus.onRecordingStopped() }
+                cancelTeach()
             }
             // A teach with no run behind it keeps its capture: nothing was being pressed, and the
             // projection consent is not worth spending on a service he switched back on.
             if (action == AccessibilityLost.Action.CANCEL_TEACH) return
             service.log("accessibility: the service went away - the run cannot press")
             service.abortRun(A11Y_GONE_LINE)
+        }
+
+        /**
+         * Drops a teach session: its frames, its aim and the status that says it is recording.
+         *
+         * One place, because a teach now ends here on two doors - the one with a capture behind it and
+         * the one without - and two copies of a three-call teardown is how one of them ends up missing
+         * a call.
+         */
+        private fun cancelTeach() {
+            runCatching { EventRecorder.cancel() }
+            runCatching { AutoRecord.cancelModeRecord() }
+            runCatching { LiveStatus.onRecordingStopped() }
         }
 
         /**
