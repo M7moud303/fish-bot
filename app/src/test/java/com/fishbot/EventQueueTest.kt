@@ -236,10 +236,27 @@ class EventQueueTest {
             present = { true },
             now = now,
             skipIfPlayedWithin = 30 * 60_000L,
-            holdFor = { m -> if (m.id == "failed") 0L else 30 * 60_000L }
+            holdOf = { m -> com.fishbot.record.HoldPolicy.Held(if (m.id == "failed") 0L else 30 * 60_000L, m.lastRunAt) }
         )
         assertEquals("the one that failed is offered again at once", listOf("failed"), scan.queue.map { it.id })
         assertEquals("the one that finished cleanly waits", listOf("clean"), scan.cooling)
+    }
+
+    @Test
+    fun aLongRunIsStillHeldAfterItFinishes() {
+        // The half hour is measured from the finish, not from the start of the run that finished. Measured from the
+        // start, a 35-minute run had spent the whole hold before it ended, and the next sweep walked straight back
+        // into the event it had just finished - which is the one thing the hold exists to stop.
+        val now = 1_000_000L
+        val long = QueueMember("long", "long", "/tmp/long.png", lastRunAt = now - 40 * 60_000L)
+        val queue = EventQueue(listOf(long))
+        val scan = queue.scan(
+            present = { true },
+            now = now,
+            holdOf = { m -> com.fishbot.record.HoldPolicy.held(now - 5 * 60_000L, m.lastRunAt) }
+        )
+        assertEquals("the event it just finished is not offered again", emptyList<String>(), scan.queue.map { it.id })
+        assertEquals("it is cooling", listOf("long"), scan.cooling)
     }
 
     @Test

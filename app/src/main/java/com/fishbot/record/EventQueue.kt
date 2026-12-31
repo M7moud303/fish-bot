@@ -120,7 +120,7 @@ class EventQueue(
         now: Long = 0L,
         skipIfPlayedWithin: Long = 0L,
         /**
-         * How long this particular member is held back, in place of [skipIfPlayedWithin].
+         * How long this particular member is held back and from when, in place of [skipIfPlayedWithin].
          *
          * The queue used to hold every event for the same half hour, with no idea whether the run it
          * was holding it for had worked or failed: an event that failed was made to wait exactly as
@@ -129,7 +129,7 @@ class EventQueue(
          * lives with the caller - so the caller answers it, per member, and null keeps the old
          * behaviour for every call site that has no such answer to give.
          */
-        holdFor: ((QueueMember) -> Long)? = null,
+        holdOf: ((QueueMember) -> HoldPolicy.Held)? = null,
         /**
          * The events a run may play, or null when every event is allowed.
          *
@@ -167,9 +167,13 @@ class EventQueue(
                 missingIds.add(member.id)
                 continue
             }
-            val hold = holdFor?.invoke(member) ?: skipIfPlayedWithin
-            if (onlyId == null && hold > 0 && member.lastRunAt > 0 &&
-                now - member.lastRunAt < hold
+            // The moment comes with the duration: the half hour after a finish is measured from the finish, not
+            // from the start of the run that finished, or a long run spends the whole hold before it ends.
+            val held = holdOf?.invoke(member)
+            val hold = held?.ms ?: skipIfPlayedWithin
+            val since = held?.from ?: member.lastRunAt
+            if (onlyId == null && hold > 0 && since > 0 &&
+                now - since < hold
             ) {
                 // On the screen, fine, and too recent to play again: named on its own, because
                 // calling it missing would be the same kind of false line this change removed.

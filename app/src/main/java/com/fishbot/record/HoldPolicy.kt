@@ -1,23 +1,15 @@
 package com.fishbot.record
 
 /**
- * How long the app waits before it offers an event again.
+ * How long the app waits before it offers an event again, and from when.
  *
  * This is the app's own pacing and nothing else. It is not a claim about the game's counter: the game renews
- * attempts and gives more than one, so "played today" was never something the app could know. A hold says
- * only what this bot did, and it is still what stops a restart walking straight back into the event it just
- * finished.
+ * attempts and gives more than one, so "played today" was never something the app could know. A hold says only what
+ * this bot did, and it is still what stops a restart walking straight back into the event it just finished.
  *
- * The single hold the queue uses today applies the same half hour to every event, whatever came of its last
- * run: an event that finished and one that failed at its first step wait exactly as long. That is the
- * outcome-blind half of the cooldown. This is the other half - the answer per event - written and tested so
- * that when the queue can take one hold per member the wire is one line:
- *
- *     skipIfPlayedWithin = ...            // today: one number for the whole run
- *     hold = { member -> HoldPolicy.holdMs(state.status(member.id)) }
- *
- * Until then [FlowRunner]'s single number comes from [AFTER_DONE_MS], so the pacing lives in one place and
- * nothing behaves differently.
+ * One hold per member, through [holdFor]: a run that finished cleanly holds that event for [AFTER_DONE_MS], and
+ * anything else - a failure, a stop, a run that never started - holds it for nothing. The queue reads it through
+ * [held], which carries the moment the hold is measured from as well as its length.
  */
 object HoldPolicy {
 
@@ -40,10 +32,6 @@ object HoldPolicy {
      */
     const val AFTER_OTHER_MS = 0L
 
-    /** The hold for an event whose day-status is [status], from [FlowState]. */
-    fun holdMs(status: String): Long =
-        if (status == FlowState.DONE) AFTER_DONE_MS else AFTER_OTHER_MS
-
     /**
      * The hold for an event, from the row's own record rather than the day's word.
      *
@@ -54,6 +42,22 @@ object HoldPolicy {
      */
     fun holdFor(finishedAt: Long, lastRunAt: Long): Long =
         if (finishedAt > 0 && finishedAt >= lastRunAt) AFTER_DONE_MS else AFTER_OTHER_MS
+
+    /**
+     * A hold and the moment it is measured from.
+     *
+     * The moment is not [lastRunAt]: the half hour after a finish is measured from the finish, and a run's start can
+     * be twenty-five minutes before it - so a queue that measured the duration from the start had already spent the
+     * hold by the time the event ended, and walked straight back into the event it had just finished. A long run is
+     * the normal case in an app that plays while he sleeps.
+     */
+    data class Held(val ms: Long, val from: Long)
+
+    /** [holdFor] with its own starting moment: the finish when there is one, the last run otherwise. */
+    fun held(finishedAt: Long, lastRunAt: Long): Held {
+        val from = if (finishedAt > 0 && finishedAt >= lastRunAt) finishedAt else lastRunAt
+        return Held(holdFor(finishedAt, lastRunAt), from)
+    }
 
     /** The same number in whole minutes, for the line he reads. */
     fun minutes(ms: Long): Long = ms / 60_000L
