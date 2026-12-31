@@ -54,4 +54,32 @@ class LedgerRowsUnreadTest {
         assertEquals("rows 3 · done 2 · partial 1 · benched 1 · review 1 · ledger lines 9 today", line)
         assertTrue("the failed sentence is not in a line that has numbers", !line.contains("فشلت"))
     }
+
+    @Test
+    fun aFailedBudgetReadSaysSoAndCarriesNoNumber() {
+        // The line four above the events count. A zero here is a number he acts on, and it sat beside a count it
+        // contradicted.
+        val line = LedgerShare.playedLine(null, null)
+        assertEquals("played today — القراءة فشلت", line)
+        assertFalse("a failed read is not «0 min»", line.contains("0 min"))
+        assertFalse("and not «0 credited»", line.contains("credited"))
+    }
+
+    @Test
+    fun oneHalfOfTheBudgetFailingIsEnoughToSaySo() {
+        // The two reads can fail apart, and half a day printed as a whole one is the same lie.
+        assertEquals("played today — القراءة فشلت", LedgerShare.playedLine(42, null))
+        assertEquals("played today — القراءة فشلت", LedgerShare.playedLine(null, 3))
+    }
+
+    @Test
+    fun aDayThatHasNotPlayedStillPrintsZero() {
+        // A read that worked and found nothing is a measurement, not a failure.
+        assertEquals("played today 0 min · 0 credited", LedgerShare.playedLine(0, 0))
+    }
+
+    @Test
+    fun aDayWithPlayInItPrintsItsNumbers() {
+        assertEquals("played today 37 min · 4 credited (acc2)", LedgerShare.playedLine(37, 4, " (acc2)"))
+    }
 }

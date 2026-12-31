@@ -41,6 +41,9 @@ object LedgerShare {
      */
     private const val ROWS_UNREAD = "rows — القراءة فشلت"
 
+    /** The same sentence shape for the play budget: a read that failed is not a day that played nothing. */
+    private const val PLAYED_UNREAD = "played today — القراءة فشلت"
+
     /**
      * How much of each of the two reason logs travels with the report.
      *
@@ -340,8 +343,12 @@ object LedgerShare {
         // Printed even when it is zero. A header that drops a field when its value is zero reads as a fault,
         // and «0 min · 0 credited» is the truth about a day that has not played yet - the same reason the log
         // and safety counts are printed as counts rather than left out when they are small.
-        val playedMinutes = runCatching { PlayBudget.minutesToday(context) }.getOrDefault(0)
-        val playedEvents = runCatching { PlayBudget.eventsToday(context) }.getOrDefault(0)
+        // The Results, not their defaults: a failed read and a day that has not played yet both printed
+        // «0 min · 0 credited», and a zero there is a number he acts on - four lines above an events count it would
+        // contradict. Null is a read that failed; a read that worked and found nothing is a real zero and prints as
+        // one.
+        val playedMinutes = runCatching { PlayBudget.minutesToday(context) }.getOrNull()
+        val playedEvents = runCatching { PlayBudget.eventsToday(context) }.getOrNull()
         // «credited», not «events»: this number is the credit PlayBudget counts for a run that played, and the
         // ledger's own event count twelve lines below counts event=done lines - a failed event writes one and earns
         // no credit. Two numbers both called «events» and four apart in the same header is a pair he tries to
@@ -351,7 +358,7 @@ object LedgerShare {
         } else {
             ""
         }
-        head.appendLine("played today " + playedMinutes + " min · " + playedEvents + " credited" + playedWho)
+        head.appendLine(playedLine(playedMinutes, playedEvents, playedWho))
         // Runs, and how many of them the phone ended rather than the app. A killed run writes no end
         // line, and without this count the file reads as a day of clean runs.
         //
@@ -1073,6 +1080,20 @@ object LedgerShare {
      * [rows] is null when the read failed. Pure, so the failed case is pinned by a test that needs no phone: these
      * numbers are what a reader takes as "what is on the phone", and a zero there is a claim about his rows.
      */
+    /**
+     * The header line that says how long the bot played today, or that the budget could not be read.
+     *
+     * Pure, so the failed case is pinned without a phone. A null is a read that failed and carries no number; a read
+     * that worked and found nothing prints «0 min · 0 credited», which is a measurement and the truth about a day that
+     * has not played yet.
+     */
+    fun playedLine(minutes: Int?, events: Int?, who: String = ""): String =
+        if (minutes == null || events == null) {
+            PLAYED_UNREAD + who
+        } else {
+            "played today " + minutes + " min · " + events + " credited" + who
+        }
+
     fun rowsLine(
         rows: List<com.fishbot.store.EventRow>?,
         done: Int,
