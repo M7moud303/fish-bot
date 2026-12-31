@@ -781,6 +781,23 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     private fun beginIdentityTap(accountId: String) {
         val service = FishAccessibilityService.instance ?: return
+        // The two refusals every other teach door makes, and this one made neither - it armed the
+        // session straight from the press.
+        //
+        // A run is live: the bot is pressing in the game, and the first press it makes is what ends
+        // this teach. onTap refuses a press during a live run before it is ever a tap, so the session
+        // finishes with nothing to cut, saves nothing, and says nothing but a log line - while the run
+        // pays for every frame it looks at, because the frame path only skips the frames of another app
+        // when no recorder is active. And a teach is live: startIdentity drops its taps and clears its
+        // ring, so the session he was recording is wiped by a press on a different page.
+        if (com.fishbot.safety.TapGate.runActive) {
+            Say.refuse(context, "فيه تشغيل شغال دلوقتي — $stopPhrase الأول وبعدين علّم الحساب")
+            return
+        }
+        if (com.fishbot.record.EventRecorder.active) {
+            Say.refuse(context, "فيه تعليم شغال دلوقتي — اقفله بـ$stopPhrase الأول، وبعدين علّم الحساب")
+            return
+        }
         if (!service.startTapCapture()) {
             toast("التعليم من الشاشة محتاج أندرويد 13 أو أحدث")
             return
