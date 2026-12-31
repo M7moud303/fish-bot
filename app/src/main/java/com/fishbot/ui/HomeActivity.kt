@@ -3392,10 +3392,13 @@ class HomeActivity : Activity(), PageHost {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-            // Floating: the record control stands on the page, so it carries more body than a row.
-            background = Surface.floating(this@HomeActivity)
-            elevation = 10f * resources.displayMetrics.density
-            setPadding(dp(22), dp(16), dp(22), dp(16))
+            // The one button shape, the same 48dp pill every other press in the app wears. It was
+            // Surface.floating with 22/16 of its own padding and an elevation, so the page's most pressed control
+            // was a third pill size - and the audit's own rule is one button object: 48dp high, a pill on its short
+            // side, 24dp of air each side. It still stands over the list: position and the foot band place it, not
+            // a shadow.
+            background = Surface.button(this@HomeActivity)
+            setPadding(dp(Surface.ButtonSpec.SIDE_DP), 0, dp(Surface.ButtonSpec.SIDE_DP), 0)
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -3412,7 +3415,7 @@ class HomeActivity : Activity(), PageHost {
                 (layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(14)
             })
             layoutParams = android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(Surface.ButtonSpec.HEIGHT_DP)
             ).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
         }
         wrap.addView(button)
@@ -3952,7 +3955,14 @@ class HomeActivity : Activity(), PageHost {
             // light, a lit top rim and a dark bottom rim, with the page's capture laid under it for
             // the frost - instead of the flat 12% white with a hairline it had.
             background = Surface.pill(this@HomeActivity)
-            layoutParams = FrameLayout.LayoutParams(dp(66), dp(24)).apply {
+            // The chip's own numbers rather than a 66x24 written here: a chip is a small pill carrying a word,
+            // and a size set at this one call site is how a page ends up with four of them. It stays inside the
+            // header's 44dp - the events box's height is computed from that 44 and must not move.
+            setPadding(dp(Surface.ChipSpec.SIDE_DP), dp(Surface.ChipSpec.VERTICAL_DP),
+                dp(Surface.ChipSpec.SIDE_DP), dp(Surface.ChipSpec.VERTICAL_DP))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
                 marginEnd = dp(14)
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
             }
