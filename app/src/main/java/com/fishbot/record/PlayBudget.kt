@@ -369,11 +369,6 @@ object PlayBudget {
         addMsFor(context, todayKey(context), accountId(context), ms)
     }
 
-    /** Counts one played event on today, for the account that is active now. */
-    fun addEvent(context: Context) {
-        addEventFor(context, todayKey(context), accountId(context))
-    }
-
     /** Whole minutes played today by the active account. A new day reads zero, because the key is new. */
     fun minutesToday(context: Context): Int =
         minutesFor(context, todayKey(context), accountId(context))

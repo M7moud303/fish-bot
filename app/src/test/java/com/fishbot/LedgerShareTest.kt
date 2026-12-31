@@ -82,7 +82,11 @@ class LedgerShareTest {
         // And the number the app actually measures: PlayBudget is the only writer of it, and this is the same
         // reader the report uses.
         com.fishbot.record.PlayBudget.addMs(context, 42L * 60_000L)
-        repeat(7) { com.fishbot.record.PlayBudget.addEvent(context) }
+        // Seeded through the door the app uses - a finished event, under the run's account - not through the
+        // active account read at the moment of counting. Production credits in FlowRunner with
+        // addFinishedEvent(context, state.accountId) for exactly that reason: the resolver can switch the
+        // active account mid-run, and the count then landed on the account that did not play.
+        repeat(7) { com.fishbot.record.PlayBudget.addFinishedEvent(context, com.fishbot.store.AccountStore.active(context)) }
         val played = LedgerShare.report(activity())!!.readText()
         assertTrue(
             "the header carries the minutes and the events the app counted",
