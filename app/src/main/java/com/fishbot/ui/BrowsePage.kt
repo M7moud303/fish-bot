@@ -1325,7 +1325,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             row("النسبة", fields["ratio"])
             row("حجم القالب", fields["size"])
             row("الحد", fields["threshold"])
-            row("الانتظار", fields["waited"]?.let { "$it مللي ثانية" })
+            // Milliseconds in the file, seconds in front of him: every other duration he reads goes through
+            // StepTime, so «12000 مللي ثانية» sat on this row beside a page saying «12 ثانية». A value that is not a
+            // number - the line's own `-` for a press whose window never opened - is shown as it is, rather than as a
+            // zero that would read as a measured wait.
+            row("الانتظار", fields["waited"]?.let { raw ->
+                raw.toLongOrNull()?.let { StepTime.seconds(it) + " ثانية" } ?: raw
+            })
         }.ifBlank { line }
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
