@@ -860,17 +860,25 @@ object EventRows {
             // The key that names the control follows the picture, or a re-teach after this repair
             // would match the step by a picture it no longer shows.
             val control = controlKey(crop)
+            // Whether this repair is the same control it was: the key is minted from the picture and its action, so
+            // an equal key means the same button pressed the same way.
+            val sameControl = StepCarry.keepsHistory(o.optString(CONTROL), control)
             if (control.isNotBlank()) o.put(CONTROL, control) else o.remove(CONTROL)
             // What the old picture was called about is not true of the new one: a repaired step is
             // not fragile until a run says so, and it has not been scored yet.
             o.remove("fragile")
             o.remove("anchor")
             o.remove("seen")
-            // A repaired step is a step with a picture again, whatever it was before - and its
-            // history goes with the picture it was measured on, so it starts from zero rather than
-            // inheriting the scores of a step that no longer exists.
+            // A repaired step is a step with a picture again, whatever it was before.
             o.remove("draft")
-            o.remove("record")
+            // History follows the control, measurements follow the picture. The scores and the attempts belong to
+            // the control he presses, not to the crop that shows it: a repair that presses the same button keeps the
+            // record it earned, and without that the card read «نجحت 0 من 0» about a button that had succeeded nine
+            // times in twelve - and the next re-teach carried the zero, because the carry list keeps `record`.
+            // Only when the control is the same one: a repair that lands on a different control has nothing to hang
+            // the old history on. The two candidate paths remove the record with the control for exactly that
+            // reason, and their comments say so.
+            if (!sameControl) o.remove("record")
             doc.put("updatedAt", System.currentTimeMillis())
         }
         if (!changed) {
@@ -1781,6 +1789,8 @@ object EventRows {
                 // The key that names the control is minted from the picture, and this path has a
                 // file rather than a crop to mint it from: a key left naming the old picture would
                 // hand the next re-teach the learning of a control this step no longer is.
+                // And the record goes with it, because history follows the control: with no key there is nothing to
+                // hang the scores on, and keeping them would hand them to whatever control the next teach mints.
                 o.remove("control")
                 // And the mask, which belongs to the picture it was cut with. Left in place it is
                 // either a size that no longer matches - dropped in silence, so the step is compared
@@ -1841,6 +1851,7 @@ object EventRows {
             o.remove("record")
             // And the key that names the control goes with the picture it was minted from; this path
             // has a file, not a crop, so the next teach mints it again from what is really there.
+            // The record goes with it, because history follows the control: no key, nothing to hang the scores on.
             o.remove("control")
             // The mask goes with the picture too: it was cut from the old one, and a mask whose size
             // does not match is dropped in silence - the step is then compared with no mask, which

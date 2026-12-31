@@ -43,4 +43,15 @@ class StepCarryTest {
         // A duplicate would copy the same key twice and hide that one of the two sides stopped being written.
         assertEquals(StepCarry.KEYS.size, StepCarry.KEYS.toSet().size)
     }
+
+    @Test
+    fun historyFollowsTheControlAndMeasurementsFollowThePicture() {
+        // The same button pressed the same way: its record survives a new picture.
+        assertTrue(StepCarry.keepsHistory("abc:tap", "abc:tap"))
+        // A different control: nothing to hang the old scores on.
+        assertFalse(StepCarry.keepsHistory("abc:tap", "def:tap"))
+        // No key minted at all, which is the candidate paths' case: no control, no history.
+        assertFalse(StepCarry.keepsHistory("abc:tap", ""))
+        assertFalse(StepCarry.keepsHistory("", ""))
+    }
 }

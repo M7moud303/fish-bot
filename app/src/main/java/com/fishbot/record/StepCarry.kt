@@ -10,6 +10,11 @@ package com.fishbot.record
  * own comment promised what its list did not deliver, and `repeatChosen` and `waitMs` are written only by the page
  * and by the run, so the carry is the only route either of them has into a fresh step.
  *
+ * The rule the whole list obeys, and the one the night kept breaking: history follows the control, measurements
+ * follow the picture. A score, a record or a wait belongs to the button he presses; a fragility, an anchor, a crop age
+ * or a best score belongs to the crop that showed it. When a re-teach keeps the control, its history comes with it;
+ * when the picture changes, everything measured on the old one goes.
+ *
  * Only what the fresh recording cannot state is here. Everything measured from the new picture is measured again -
  * how still the anchor was, whether it came out fragile, what it was called, where the picture was found, how old the
  * crop was - because the old answer is a claim about a picture that no longer exists. [measured] is that other side,
@@ -34,6 +39,19 @@ object StepCarry {
         "effect",
         "effectDefault"
     )
+
+    /**
+     * Whether a step that was just given a new picture keeps the history it earned: only when it is still the same
+     * control.
+     *
+     * The control key is minted from the picture and its action, so an equal key means the same button pressed the
+     * same way - and the scores and attempts belong to that button, not to the crop that shows it. A repair that
+     * presses the same button keeps them; one that lands on a different control has nothing to hang them on. The two
+     * candidate paths have no crop to mint a key from at all, so they always drop both - [newControl] empty is that
+     * case.
+     */
+    fun keepsHistory(oldControl: String, newControl: String): Boolean =
+        newControl.isNotBlank() && oldControl == newControl
 
     /**
      * The keys that are deliberately not carried: every one of them is a measurement of the picture that was just
