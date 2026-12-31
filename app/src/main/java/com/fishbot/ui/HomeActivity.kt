@@ -76,6 +76,9 @@ class HomeActivity : Activity(), PageHost {
     /** The deck is the transition: no window starts or finishes on a page move. */
     override val inDeck: Boolean get() = true
 
+    /** The deck's settle ends the move; no window finishes on a page over home. */
+    override val closesWindow: Boolean get() = false
+
     // Two helpers stood here with nothing calling them: openTreeWindow, whose only job was to reach
     // the openLevel override below, and an empty openGalleryWindow. The tree and the gallery are
     // pages over home now (openTreePage, openGalleryPage), which is the shape every sub-page has.

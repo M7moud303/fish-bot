@@ -20,6 +20,9 @@ class DoorPageHost(
 
     override val activity: Activity get() = home
 
+    /** Nothing moves when a page over home goes: the view is taken out and home is already there. */
+    override val closesWindow: Boolean get() = false
+
     override fun startForResult(intent: Intent, requestCode: Int) {
         home.startActivityForResult(intent, requestCode)
     }

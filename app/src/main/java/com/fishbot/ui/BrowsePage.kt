@@ -2394,8 +2394,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // window has no animation of its own (Theme.FishBot.Pushed), so the page is gone when the
         // window finishes rather than sliding out over a black frame.
         if (!host.inDeck) {
-            // The drop is the page sliding down inside its window.
-            NavTrace.begin("رجوع", source, PageTransition.DROP_MS, "page drop", slide = true)
+            // The drop is the page sliding down inside its window - and only a window close has
+            // one: on the door the page is a view that is taken out, home never leaves, and the
+            // step would be left open with the log calling this exit a page that did not appear.
+            if (host.closesWindow) {
+                NavTrace.begin("رجوع", source, PageTransition.DROP_MS, "page drop", slide = true)
+            }
             host.closePage()
             return
         }

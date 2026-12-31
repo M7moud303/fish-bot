@@ -35,6 +35,8 @@ class BrowseEventsReadTest {
         // answer. True is the fixture's stand-in for "the phone is set up", which is what every one of
         // these tests is about everything else.
         override fun startAllowed() = true
+        // A fixture stands in for a window: closing it finishes the window the page believes it is in.
+        override val closesWindow: Boolean get() = true
     }
 
     private val context get() = org.robolectric.RuntimeEnvironment.getApplication()

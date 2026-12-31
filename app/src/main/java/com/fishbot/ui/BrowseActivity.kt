@@ -26,6 +26,9 @@ class BrowseActivity : Activity(), PageHost {
 
     override val activity: Activity get() = this
 
+    /** Closing a page finishes this window, and the page under it resumes: that is the landing. */
+    override val closesWindow: Boolean get() = true
+
     /** The same gates home asks, from the one place that owns them. */
     override fun startAllowed(): Boolean = startGates()
 

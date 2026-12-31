@@ -138,7 +138,10 @@ class GalleryPage(private val host: PageHost) :
         if (host.inDeck) {
             // In the deck the move is the deck's settle, so the budget is the deck's own back move.
             NavTrace.begin("رجوع", source, PageDeck.backMs(), "deck back")
-        } else {
+        } else if (host.closesWindow) {
+            // Only a close that finishes a window has a landing to measure. On the door the view
+            // goes and home is already the page on screen, so a step opened here is closed by
+            // nothing and the log calls the exit a page that did not appear.
             NavTrace.begin("رجوع", source, PageTransition.DROP_MS, "page drop")
         }
         // Nothing to override: the window has no animation of its own (Theme.FishBot.Pushed), so

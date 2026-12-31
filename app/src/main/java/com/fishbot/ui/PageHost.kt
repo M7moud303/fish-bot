@@ -41,6 +41,18 @@ interface PageHost {
     val inDeck: Boolean get() = false
 
     /**
+     * True when closing this page closes a window: the window finishes and the page under it
+     * resumes, which is the moment the move is measured to.
+     *
+     * False on the deck, where the deck's own settle ends the move, and false on the door, where
+     * the page is a view taken out of the window and home never stops being the page on screen.
+     * The two are not interchangeable: a step opened for a close that nothing will ever land sits
+     * live until the hard limit, and the log he exports writes the exit down as a page that did
+     * not appear - the one thing that certainly did not happen.
+     */
+    val closesWindow: Boolean
+
+    /**
      * Opens one level of the tree - a mode list, a row's events, an event - from the page showing
      * it.
      *
