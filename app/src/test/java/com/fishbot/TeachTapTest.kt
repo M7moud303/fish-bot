@@ -243,4 +243,26 @@ class TeachTapTest {
         assertEquals("two presses were recorded", 2, taps.size)
         assertEquals("each absorbed exactly one report", listOf(2, 2), taps.map { it.presses })
     }
+
+    @Test
+    fun anIdentityTeachAfterALongTeachStillRecordsThePress() {
+        // The ordinary case: a teach that ran past the six-minute ceiling, then the account taught from the screen.
+        // startIdentity cleared the taps and the ring and left autoStopped set, and onTap answers that flag on its
+        // first line - so the press on the account name was never recorded, finishIdentity found nothing, and the
+        // page went on asking for the identity.
+        val recorder = EventRecorder
+        recorder.start()
+        recorder.onTap(450f, 600f, TapSource.CLICK)
+        val startedAt = EventRecorder::class.java.getDeclaredField("startedAt").apply { isAccessible = true }
+        startedAt.setLong(recorder, android.os.SystemClock.elapsedRealtime() - EventRecorder.MAX_MS - 1_000)
+        recorder.onFrame(markedFrame(1, listOf(150f to 200f)), System.currentTimeMillis(), 3f)
+        recorder.stop()
+        assertTrue("the ceiling did not fire", recorder.autoStopped)
+
+        recorder.startIdentity("acc1")
+        recorder.onTap(450f, 600f, TapSource.CLICK)
+
+        assertEquals("the press on the account name was not recorded", 1, EventRecorder.tapsSnapshot().size)
+        assertFalse("the identity session inherited the ceiling", recorder.autoStopped)
+    }
 }

@@ -474,6 +474,20 @@ object EventRecorder {
         clearFrames()
         identityTarget = accountId
         startedAt = SystemClock.elapsedRealtime()
+        // A session starts the same way whichever door it comes through, and this door was missing the
+        // two things below that are not about the taps and the ring.
+        //
+        // The ceiling's flag: a teach that ran past six minutes left autoStopped set, and onTap answers
+        // that flag at its first line - so the press he made on the account name was never recorded,
+        // finishIdentity found no taps and returned false, and the account was never identified. Nothing
+        // said so: the log line «account identity not saved» was the whole of it, and the page went on
+        // asking for the identity.
+        autoStopped = false
+        // And the session number: a stop worker still draining the previous teach stands down on a
+        // session that is not the one it was started for, and without this the identity teach counted as
+        // the same session - so the old drain took the press he had just made and cleared the ring under
+        // it. That is the same race start() was given the counter for, on the one door that skipped it.
+        session++
         active = true
     }
 
