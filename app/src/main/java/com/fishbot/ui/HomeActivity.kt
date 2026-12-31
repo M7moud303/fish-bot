@@ -958,7 +958,13 @@ class HomeActivity : Activity(), PageHost {
         // The gate's question, not half of it: the app switch and the capture channel are two switches
         // and the button asks both. This note asked only the first, so with the channel blocked the
         // cell carried no line at all while the button named the notifications as what was missing.
-        if (notif && !runNotificationOn()) {
+        //
+        // And the voice is not part of the question at all. Asked as `notif && blocked`, the one state left
+        // out was voice off with the system blocking: the cell showed off and carried no line, the start
+        // button said «ناقص: الإشعارات», and a press on that off cell opened a system page instead of
+        // turning the voice on - the press branch below was corrected for exactly this state, and the line
+        // beside it still asked the old question.
+        if (!runNotificationOn()) {
             cellBlocked["الاشعارات"] =
                 if (!notificationsOn()) "إشعارات النظام مقفولة"
                 else "قناة التشغيل مقفولة — من صفحة إشعارات التطبيق"
