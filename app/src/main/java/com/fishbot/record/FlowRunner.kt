@@ -3848,10 +3848,9 @@ class FlowRunner(
         // instead of a half, spending the rest across seven sizes on a phone already on the edge.
         // From the moment the budget is measured from, the same one the deadline uses: the elapsed from the clock's
         // start is short by the pause, so the half-time opened the full search a second before the step died, or never.
-        // Whether the pause is inside the budget at all: only the taught number contains it (the teach stores waited
-        // + 8s). His override is the time the step is given to appear and a learned wait is measured from the clock's
-        // start, so subtracting the pause from those gave the step less search than its own page promised.
-        val pauseInside = step.timeoutOverrideMs == 0L && step.waitMs <= 0L
+        // Whether the pause is inside the budget at all, from the rule that owns it: only the number in force counts,
+        // and an override the store refuses is not in force.
+        val pauseInside = WaitBudget.pauseInsideBudget(step)
         val budgetFrom = StepClock.budgetStart(stepStartedAt, lastTapAt, step.waitedMs, pauseInside)
         fullSearchForLook = SizeChoice.fullSearch(
             step.id in sizeFound, stepFrames, StepClock.elapsed(nowMs, budgetFrom), budgetOf(step)
@@ -4164,7 +4163,7 @@ class FlowRunner(
                         // budget the teach stored, and waiting it and then granting the whole timeout counted it twice.
                         val deadline = StepClock.deadlineOf(
                             stepStartedAt, lastTapAt, step.waitedMs, budgetOf(step),
-                            step.timeoutOverrideMs == 0L && step.waitMs <= 0L
+                            WaitBudget.pauseInsideBudget(step)
                         )
                         if (deadline > 0L && freeAt > deadline) {
                             abort(StopWhy.PACED_OUT)
@@ -4535,7 +4534,7 @@ class FlowRunner(
         marginalLooks = 0
         if (StepClock.expiredAt(nowMs, StepClock.deadlineOf(
                 stepStartedAt, lastTapAt, step.waitedMs, budgetOf(step),
-                step.timeoutOverrideMs == 0L && step.waitMs <= 0L
+                WaitBudget.pauseInsideBudget(step)
             ))) {
             // Before blaming the step: did it even get a fair look? Fewer looks than a step needs, or a
             // median gap between frames that the app cannot work with, means the phone was not keeping up -

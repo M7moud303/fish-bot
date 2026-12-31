@@ -1,6 +1,9 @@
 package com.fishbot
 
+import com.fishbot.record.FlowStep
+import com.fishbot.record.StepAction
 import com.fishbot.record.StepClock
+import com.fishbot.record.StepFallback
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -114,6 +117,33 @@ class StepClockTest {
         // And the full-search base follows the same flag.
         assertEquals(lastTap, StepClock.budgetStart(started, lastTap, pause, pauseInside = true))
         assertEquals(started, StepClock.budgetStart(started, lastTap, pause, pauseInside = false))
+    }
+
+    @Test
+    fun anOverrideTheStoreRefusesLeavesThePauseInsideTheBudget() {
+        // A row carrying 90000 - a hand edit, an older build, a restored backup - is refused by WaitBudget.effective,
+        // so the taught number is what the run waits by and the pause is inside it. Read as "nothing stored", the
+        // pause was waited before the clock started and then added again: the page said 15 and the run waited 21.
+        val lastTap = 10_000L
+        val started = StepClock.startsAt(11_000L, lastTap, 6_000)
+        assertEquals(16_000L, started)
+        val budget = 15_000L
+        // The pause is inside: out 15000 after the tap.
+        assertEquals(25_000L, StepClock.deadlineOf(started, lastTap, 6_000, budget, pauseInside = true))
+        // And the answer the flag has to give, which is the store's rule, not "nothing stored".
+        val refused = FlowStep(
+            id = "s1", image = "steps/s1.png", action = StepAction.TAP, timeoutMs = budget,
+            fallback = StepFallback.RETRY, waitedMs = 6_000, timeoutOverrideMs = 90_000L
+        )
+        assertTrue(
+            "an override the store refuses leaves the pause inside the taught budget",
+            com.fishbot.learn.WaitBudget.pauseInsideBudget(refused)
+        )
+        assertEquals(budget, com.fishbot.learn.WaitBudget.effective(refused))
+        // Nothing stored, an in-window override and a learned wait are the other three answers.
+        assertTrue(com.fishbot.learn.WaitBudget.pauseInsideBudget(refused.copy(timeoutOverrideMs = 0L)))
+        assertFalse(com.fishbot.learn.WaitBudget.pauseInsideBudget(refused.copy(timeoutOverrideMs = 20_000L)))
+        assertFalse(com.fishbot.learn.WaitBudget.pauseInsideBudget(refused.copy(timeoutOverrideMs = 0L, waitMs = 21_000L)))
     }
 
     @Test

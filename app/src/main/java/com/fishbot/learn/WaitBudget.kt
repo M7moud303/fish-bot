@@ -127,6 +127,18 @@ object WaitBudget {
     }
 
     /**
+     * Whether the pause he left at teach time is already inside the number the run waits by.
+     *
+     * Only the taught number contains it: the teach stores waited + 8s. His own number is the time the step is given
+     * to appear, and a learned wait is measured from the clock's start, so neither includes the pause. And "his number"
+     * means the one in force, not the one stored: an override outside the store's window is refused by [effective]
+     * and the taught number is what the run waits by - so the pause is inside it and must not be added again. Read as
+     * "nothing stored", those rows - a hand edit, an older build, a restored backup - got the pause twice.
+     */
+    fun pauseInsideBudget(step: FlowStep): Boolean =
+        step.timeoutOverrideMs !in EventRows.MIN_TIMEOUT_MS..EventRows.MAX_TIMEOUT_MS && step.waitMs <= 0L
+
+    /**
      * The same arithmetic, from the three numbers a row carries rather than a built step.
      *
      * [overrideMs] is a timeout he set by hand and zero when the taught one is in force, which is what
