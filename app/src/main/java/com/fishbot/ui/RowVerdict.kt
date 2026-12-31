@@ -256,6 +256,22 @@ object RowVerdict {
                 history = history
             )
         }
+        // The report's own condition, applied here so the card and the file cannot disagree: a run that reached fewer
+        // steps than the event has did not finish, whatever its reason field says - including an old record whose why
+        // is empty because the field did not exist yet. Without this the card said «تمام، 7 من غير وقفة» about a run
+        // the report counted as stopped, and a run that died at 3 of 7 on an older build read as complete.
+        if (lastRun.of > 0 && lastRun.done < lastRun.of) {
+            val atStep = minOf(StopWhy.stepNumber(lastRun.done), lastRun.of)
+            return Verdict(
+                state = State.STOPPED,
+                line = "آخر تشغيل " + stamp(lastRun.at) + " · وقفت عند الخطوة " + atStep + " من " + lastRun.of,
+                short = "وقف عند " + atStep + " من " + lastRun.of,
+                note = "",
+                bar = fraction(lastRun.done, lastRun.of),
+                warn = true,
+                history = history
+            )
+        }
         return Verdict(
             state = State.DONE,
             line = "آخر تشغيل " + stamp(lastRun.at) + " · تمام، " + Steps.of(lastRun.of) +

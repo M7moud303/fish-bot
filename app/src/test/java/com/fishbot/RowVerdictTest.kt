@@ -134,11 +134,15 @@ class RowVerdictTest {
     }
 
     @Test
-    fun aFirstTryCountThatWasNeverMeasuredSaysSoInsteadOfZero() {
-        // A run that ended before any step could be scored has no first-try number, and a zero
-        // there would read as "every step needed a second go".
+    fun aRunThatEndedBeforeAnyStepWasScoredIsStoppedAndClaimsNoFirstTry() {
+        // A run that ended before any step could be scored has no first-try number, and a zero there would read as
+        // "every step needed a second go". It is also not a finished run: the card applies the report's own condition
+        // now, so this is STOPPED at the first step, and its short line claims no first-try count at all - «مش مقيس»
+        // belongs to the readers that still show a run with nothing scored (FirstTry itself, and the step's page).
         val v = verdict(lastRun = run(done = 0, first = 0), runs = 1, lastRunAt = 1_000L)
-        assertEquals(true, v.short.contains("مش مقيس"))
+        assertEquals(RowVerdict.State.STOPPED, v.state)
+        assertFalse("no first-try claim on a run that scored nothing", v.short.contains("مش مقيس"))
+        assertFalse(v.short.contains("من أول مرة"))
     }
 
     @Test
@@ -182,6 +186,26 @@ class RowVerdictTest {
         assertNull(v.bar)
         assertEquals(RowVerdict.State.STOPPED, v.state)
     }
+    @Test
+    fun aRunThatReachedFewerStepsThanTheEventHasDidNotFinish() {
+        // An older build's record has no reason field, so why is blank and the card called it done: «تمام، 7 من غير
+        // وقفة» about a run that stopped at 3 of 7, while the report counted the same run as stopped.
+        val v = verdict(lastRun = run(done = 3, of = 7, why = ""))
+        assertEquals(RowVerdict.State.STOPPED, v.state)
+        // done is the 0-based index the runner records, so stepNumber(3) is the fourth step: the sentence says
+        // «وقف عند 4 من 7», the same rule the stopped branch above already applies.
+        assertEquals("وقف عند 4 من 7", v.short)
+        assertTrue("and it is a warning, not a clean finish", v.warn)
+        assertTrue("the bar is the fraction it got", v.bar != null && v.bar!! < 1f)
+    }
+
+    @Test
+    fun aRunThatFinishedStillReadsAsDone() {
+        val v = verdict(lastRun = run(done = 7, of = 7, why = ""))
+        assertEquals(RowVerdict.State.DONE, v.state)
+        assertFalse(v.warn)
+    }
+
     @Test
     fun theListDoesNotBorrowTheLedgersOpenRun() {
         // The ledger's open run has no event on it - the begin line is written before the event is known - so a list
