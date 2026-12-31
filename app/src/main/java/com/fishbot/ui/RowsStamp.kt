@@ -23,6 +23,15 @@ import com.fishbot.store.EventRow
  * session that finishes or stops a row showed a bench that was current beside a day state and a stop reason that were
  * not, which reads worse than all three being stale. So both have terms here too, and the page stamps from the same
  * function it draws from.
+ *
+ * The facts this stamp covers, all of them drawn on a row and none of them moving `updatedAt`:
+ *   - the bench, which decides the row's words, its amber and its height;
+ *   - today's state, from FlowState's prefs;
+ *   - the stop note, from the review state EventStore.noteFailure writes.
+ *
+ * The rule for the next one: anything new the list draws on a row needs its own term in [of], in the same change that
+ * starts drawing it. A field that only arrives with a row edit is already covered by `updatedAt`; a field written
+ * somewhere else is not, and a page that misses it shows a live session's result as the state before it.
  */
 object RowsStamp {
 
