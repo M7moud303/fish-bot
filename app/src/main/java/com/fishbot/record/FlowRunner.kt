@@ -3841,8 +3841,13 @@ class FlowRunner(
         // A step whose recorded size has found it in this process is not guessed at again; every
         // other step keeps the ordinary budget, so a wrong recorded size still gets the guesses and
         // still does not pay for seven sizes on every frame while it waits.
+        // The budget the step actually dies at, not the taught number: budgetOf is the override or the learned wait
+        // clipped into the store's window, and the deadline at the expiry check is built from it. Read as
+        // step.timeoutMs this was wrong both ways - an override shorter than the taught number kept the full search
+        // shut until after the step was dead, and a learned wait that grew opened it at a third of the deadline
+        // instead of a half, spending the rest across seven sizes on a phone already on the edge.
         fullSearchForLook = SizeChoice.fullSearch(
-            step.id in sizeFound, stepFrames, StepClock.elapsed(nowMs, stepStartedAt), step.timeoutMs
+            step.id in sizeFound, stepFrames, StepClock.elapsed(nowMs, stepStartedAt), budgetOf(step)
         )
         priorFx = if (priorOn) step.matchX else 0f
         priorFy = if (priorOn) step.matchY else 0f
