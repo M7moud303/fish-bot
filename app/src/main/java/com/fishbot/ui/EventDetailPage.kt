@@ -1219,17 +1219,21 @@ class EventDetailPage(
         // number was always taken from the path, whatever the press was about.
         val steps = if (kind == "play") row.play else row.path
         val stepNumber = steps.indexOfFirst { it.id == step.id }.let { if (it >= 0) it + 1 else 0 }
-        android.app.AlertDialog.Builder(activity)
-            .setTitle("تمسح الخطوة دي؟")
-            .setMessage("الخطوة $stepNumber هتتشال من الحدث. صورتها تفضل محفوظة.")
-            .setNegativeButton("لا", null)
-            .setPositiveButton("امسح") { _, _ ->
-                Thread {
-                    val result = com.fishbot.store.EventRows.dropStep(activity, row.id, kind, step.id)
-                    activity.runOnUiThread { afterDrop(result, stepNumber) }
-                }.start()
-            }
-            .show()
+        // The app's own dialog, not the platform's. Every other destructive press in the app asks this
+        // way - the gallery's two, the row's, the account's - and this one was the last on a system
+        // panel: the platform's grey card and its own type, over a black page, with «لا» where every
+        // other confirm says «إلغاء». One action, one dialog, one word for calling it off.
+        GlassDialog.confirm(
+            activity,
+            "تمسح الخطوة دي؟",
+            "الخطوة $stepNumber هتتشال من الحدث. صورتها تفضل محفوظة.",
+            "امسح"
+        ) {
+            Thread {
+                val result = com.fishbot.store.EventRows.dropStep(activity, row.id, kind, step.id)
+                activity.runOnUiThread { afterDrop(result, stepNumber) }
+            }.start()
+        }
     }
 
     private fun afterDrop(result: com.fishbot.store.EventRows.StepDrop, stepNumber: Int) {
