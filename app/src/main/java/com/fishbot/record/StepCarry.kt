@@ -72,7 +72,11 @@ object StepCarry {
         val out = JSONObject()
         for (key in record.keys()) out.put(key, record.get(key))
         out.put("scores", JSONArray())
-        out.put("bestScore", -1.0)
+        // The key the reader reads: EventRows.recordJson writes the best under "best" and recordOf takes it
+        // back from "best", so the copy has to clear that one. Written as "bestScore" this line put a dead key
+        // beside the real one and the new picture kept the old crop's best - the number this function exists to
+        // drop.
+        out.put("best", -1.0)
         return out
     }
 

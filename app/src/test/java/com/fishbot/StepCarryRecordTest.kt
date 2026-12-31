@@ -20,12 +20,13 @@ import org.junit.Test
  */
 class StepCarryRecordTest {
 
+    /** A record in the words the store writes it: [EventRows.recordJson] is the only writer of this shape. */
     private fun record(scores: List<Double>) = JSONObject()
         .put("attempts", 9)
         .put("hits", 7)
-        .put("firstTryHits", 4)
+        .put("firstTry", 4)
         .put("fails", 2)
-        .put("bestScore", 0.91)
+        .put("best", 0.91)
         .put("scores", JSONArray().also { array -> scores.forEach { array.put(it) } })
 
     /** A step as the store writes it: the record lives under its own key. */
@@ -35,12 +36,16 @@ class StepCarryRecordTest {
     fun theControlsHistoryCrossesAndTheOldPicturesScoresDoNot() {
         val fresh = StepCarry.recordForNewPicture(record(listOf(0.81, 0.82, 0.81, 0.82, 0.81)))
 
-        assertEquals("the control's attempts stay", 9, fresh.getInt("attempts"))
-        assertEquals("its hits stay", 7, fresh.getInt("hits"))
-        assertEquals("its first-try hits stay", 4, fresh.getInt("firstTryHits"))
-        assertEquals("its failures stay", 2, fresh.getInt("fails"))
-        assertEquals("the old picture's scores go", 0, fresh.getJSONArray("scores").length())
-        assertEquals("and its best score with them", -1.0, fresh.getDouble("bestScore"), 0.0)
+        // Read the way the app reads it: through EventRows.recordFrom, not off the JSON by the key this test
+        // happens to have written. A copy that clears "bestScore" while the reader reads "best" passes every
+        // assertion made on the JSON and still hands the new picture the old crop's best.
+        val read = EventRows.recordFrom(JSONObject().put("record", fresh))!!
+        assertEquals("the control's attempts stay", 9, read.attempts)
+        assertEquals("its hits stay", 7, read.hits)
+        assertEquals("its first-try hits stay", 4, read.firstTryHits)
+        assertEquals("its failures stay", 2, read.fails)
+        assertEquals("the old picture's scores go", 0, read.scores.size)
+        assertEquals("and its best score with them", -1.0, read.bestScore, 0.0)
     }
 
     @Test
@@ -49,8 +54,9 @@ class StepCarryRecordTest {
         // would clear the record of the step it was carried from.
         val old = record(listOf(0.81, 0.82, 0.81, 0.82, 0.81))
         StepCarry.recordForNewPicture(old)
-        assertEquals("the old picture's scores survive on the step it came from", 5, old.getJSONArray("scores").length())
-        assertEquals(0.91, old.getDouble("bestScore"), 0.0)
+        val read = EventRows.recordFrom(JSONObject().put("record", old))!!
+        assertEquals("the old picture's scores survive on the step it came from", 5, read.scores.size)
+        assertEquals(0.91, read.bestScore, 0.0)
     }
 
     @Test
