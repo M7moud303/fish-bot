@@ -559,7 +559,13 @@ object EventRows {
 
     private fun rowFile(context: Context, rowId: String, accountId: String): File {
         val shared = File(SharedStore.windowDir(context), "$rowId.json")
-        return if (shared.isFile) shared else File(dir(context, accountId), "$rowId.json")
+        val own = File(dir(context, accountId), "$rowId.json")
+        // The catalogue too, in the store's order. GlobalEvents.migrate copies every account's events/ into
+        // filesDir/events at launch, and SharedStore.migrate never reads events/ - so a row an older build taught
+        // there is in the catalogue and in no window folder. EventRows.list unions the catalogue, so the row was
+        // listed and its stats landed, while this answered a path nothing holds: the page said «الحدث مش موجود»
+        // about a row on the list, and every write through change failed.
+        return RowHome.of(shared, own, File(GlobalEvents.dir(context), "$rowId.json")) ?: own
     }
 
     /** Saves one taught sequence for a row. A row with no name yet takes the name it is given. */
@@ -1987,6 +1993,16 @@ object EventRows {
         if (shared.isFile) targets.add(shared)
         if (own.isFile && own.absolutePath != shared.absolutePath) targets.add(own)
         if (targets.isEmpty()) {
+            // Only in the catalogue: copy it into the shared window folder and edit that copy. In place would
+            // edit an entry every account reads - a step change on one account moving the other account's row -
+            // and copy-on-write also puts the row where EventStore.file looks first, so the stats and the live
+            // file agree from then on.
+            val catalogue = File(GlobalEvents.dir(context), "$rowId.json")
+            if (RowHome.needsCopyOnWrite(shared.isFile, own.isFile, catalogue.isFile)) {
+                val into = File(SharedStore.windowDir(context), "$rowId.json")
+                if (!into.isFile && !into.copyFileAtomic(catalogue)) return false
+                return into.updateJsonAtomic(edit)
+            }
             if (!create) return false
             val fresh = JSONObject()
                 .put("id", rowId)

@@ -19,6 +19,16 @@ import java.io.File
  */
 object RowHome {
 
+    /**
+     * Whether a change has to copy the catalogue's row into a window folder before editing it.
+     *
+     * The catalogue is shared between accounts: a step edit on one account must not move the other account's row.
+     * So a row that lives only there is copied into the shared window folder first - copy-on-write - and from then
+     * on the window copy is what EventStore.file resolves first, so the stats and the edited file agree.
+     */
+    fun needsCopyOnWrite(shared: Boolean, own: Boolean, catalogue: Boolean): Boolean =
+        !shared && !own && catalogue
+
     /** The row's file, or null when none of the three holds it. */
     fun of(shared: File, own: File, catalogue: File): File? = when {
         shared.isFile -> shared

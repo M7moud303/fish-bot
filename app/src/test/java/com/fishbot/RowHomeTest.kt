@@ -2,6 +2,8 @@ package com.fishbot
 
 import com.fishbot.store.RowHome
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.File
@@ -49,6 +51,15 @@ class RowHomeTest {
         val catalogue = file(root, "catalogue.json")
         assertEquals(catalogue, RowHome.of(shared, own, catalogue))
         root.deleteRecursively()
+    }
+
+    @Test
+    fun aRowOnlyInTheCatalogueIsCopiedBeforeItIsEdited() {
+        // Shared between accounts: a step edit on one must not move the other account's row.
+        assertTrue(RowHome.needsCopyOnWrite(shared = false, own = false, catalogue = true))
+        assertFalse("a window copy is already the row the edit belongs to", RowHome.needsCopyOnWrite(false, true, true))
+        assertFalse(RowHome.needsCopyOnWrite(true, false, true))
+        assertFalse("nothing to copy", RowHome.needsCopyOnWrite(false, false, false))
     }
 
     @Test
