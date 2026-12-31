@@ -4285,6 +4285,18 @@ class FlowRunner(
                             stepFrames, howOf(step))
                         if (!repeats(step)) pressJudged = true
                         val outcome = pressOutcome(diff, atBox)
+                        // The two numbers a press is judged by, computed once here so both branches can write them:
+                        // the share of the screen that moved, and the screen's own noise floor at that moment, only
+                        // when it was measured - below eight samples threshold() answers the fixed 26 by
+                        // construction, and a line saying 26 could not be told from a quiet screen that measured it.
+                        // The branch that names the failure is not the only one worth a line: a run whose presses
+                        // all change nothing is exactly the run these numbers explain.
+                        val pressShare = diff.changed.toFloat() / diff.cells.coerceAtLeast(1).toFloat()
+                        val pressNoise = if (com.fishbot.capture.NoiseFloor.measured()) {
+                            com.fishbot.capture.NoiseFloor.threshold()
+                        } else {
+                            -1
+                        }
                         // Read once, and cleared whatever the outcome. The flag was read and cleared
                         // only inside the NOTHING branch, so a press the phone cancelled on a screen
                         // that changed anyway left it standing - and the next press that changed
@@ -4366,6 +4378,17 @@ class FlowRunner(
                                     log("الدوسة اتلغت من الموبايل — مش هحسبها دوسة ولا دوسة ميتة")
                                 } else {
                                     unchangedTaps++
+                                    // The press the floor exists to judge, written every time and not only at the abort:
+                                    // without it a run that read every press as "changed nothing" left a log with no
+                                    // share, no noise and no cell counts, which is the one run he will be sending.
+                                    RunLedger.pressNothing(
+                                        context, nowMs, event.id, step.id,
+                                        "${match.x},${match.y},${match.width}x${match.height}",
+                                        pressShare, unchangedTaps,
+                                        changed = atBox.changed, cells = atBox.cells,
+                                        floor = com.fishbot.capture.pressFloorFor(atBox.cells),
+                                        noise = pressNoise
+                                    )
                                     if (unchangedTaps >= unchangedTapsToAbort) {
                                         if (after !== screen) after.recycle()
                                         // A repeat step that changes nothing is the sweep running out: the
@@ -4441,12 +4464,11 @@ class FlowRunner(
                                 PopupGate.purchaseOffered(tree.nodes) -> "yes"
                                 else -> "no"
                             }
-                            val share = diff.changed.toFloat() / diff.cells.coerceAtLeast(1).toFloat()
                             if (after !== screen) after.recycle()
                             RunLedger.pressElsewhere(
                                 context, nowMs, event.id, step.id,
                                 "${match.x},${match.y},${match.width}x${match.height}",
-                                share, popup, gone = if (gone) 1 else 0,
+                                pressShare, popup, gone = if (gone) 1 else 0,
                                 // The numbers the share cannot carry: how much of the control's own face moved, out
                                 // of how much of it, against the floor the judgement used. Two cells of forty and ten
                                 // of four hundred are the same share and two different presses.
@@ -4455,15 +4477,9 @@ class FlowRunner(
                                 // one-cell box the two differ, and a line saying cells=1 floor=2 would read as a
                                 // press that could not land when it did.
                                 floor = com.fishbot.capture.pressFloorFor(atBox.cells),
-                                // And the screen's own floor, which is the number every cell was judged against -
-                                // written only when it was measured, because below eight samples threshold() answers
-                                // the fixed 26 by construction and a line saying 26 could not be told from a quiet
-                                // screen that measured it.
-                                noise = if (com.fishbot.capture.NoiseFloor.measured()) {
-                                    com.fishbot.capture.NoiseFloor.threshold()
-                                } else {
-                                    -1
-                                }
+                                // And the screen's own floor, computed above with the share so both branches write
+                                // the same number.
+                                noise = pressNoise
                             )
                             // The decision is PressElsewhere's, so it can be tested without a frame.
                             when (val verdict = PressElsewhere.of(gone, popup)) {
@@ -4476,7 +4492,7 @@ class FlowRunner(
                                 is PressElsewhere.Verdict.Stop -> {
                                     log(
                                         "الدوسة نزلت برة الخطوة — التغيير حصل في حتة تانية " +
-                                            "(نسبة ${String.format(java.util.Locale.US, "%.2f", share)}، " +
+                                            "(نسبة ${String.format(java.util.Locale.US, "%.2f", pressShare)}، " +
                                             "نافذة=$popup)"
                                     )
                                     // Three outcomes, not two. "yes" is a window he can close; "no" is the press

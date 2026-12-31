@@ -400,6 +400,48 @@ object RunLedger {
         (if (noise >= 0) " noise=$noise" else "")
 
     /**
+     * A press that changed nothing, with the same numbers the elsewhere line carries.
+     *
+     * That is the press the whole floor exists to judge, and it was the one press that wrote no line at all: the
+     * nothing branch counted the dead taps and aborted at the limit, so a run whose presses all read as "changed
+     * nothing" - a floor raised by a bad sample, which is the failure he is running to test - left a log with no
+     * share, no noise and no cell counts to read. [dead] is how many in a row have now changed nothing, so the
+     * sequence is visible and not only the abort at the end of it.
+     */
+    fun pressNothingLine(
+        at: Long,
+        event: String,
+        step: String,
+        box: String,
+        share: Float,
+        dead: Int,
+        changed: Int = -1,
+        cells: Int = -1,
+        floor: Int = -1,
+        noise: Int = -1
+    ): String = "t=$at press=nothing event=${clean(event)} step=${clean(step)} " +
+        "box=${clean(box)} share=${String.format(Locale.US, "%.3f", share)} dead=$dead" +
+        (if (changed >= 0 && cells >= 0 && floor >= 0) " changed=$changed cells=$cells floor=$floor" else "") +
+        (if (noise >= 0) " noise=$noise" else "")
+
+    /** Queues a press that changed nothing. Same queue and same shape as [pressElsewhere]. */
+    fun pressNothing(
+        context: Context,
+        at: Long,
+        event: String,
+        step: String,
+        box: String,
+        share: Float,
+        dead: Int,
+        changed: Int = -1,
+        cells: Int = -1,
+        floor: Int = -1,
+        noise: Int = -1
+    ): Boolean = append(
+        context, pressNothingLine(at, event, step, box, share, dead, changed, cells, floor, noise)
+    )
+
+    /**
      * A seam in the ledger: where a run began, where it ended, or where one was found to have been killed.
      *
      * Without these the last forty lines are forty attempts with nothing saying which run they belong to,
