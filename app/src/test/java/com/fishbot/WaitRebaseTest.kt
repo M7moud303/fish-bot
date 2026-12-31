@@ -29,6 +29,39 @@ class WaitRebaseTest {
     }
 
     @Test
+    fun aLearnedWaitIsNotRebasedAgain() {
+        // The learner writes from the tap base by construction - learn() caps with ceilingOf(taught, waited) - so its
+        // number carries the marker and the pass leaves it alone: 15000 on a 14s step with a 6s pause stays 15 seconds
+        // of search, where a rebase would have made it 21000 and the search would have dropped to 9.
+        assertFalse(WaitRebase.needsRebase(WaitRebase.MARK, 15_000L, 6_000))
+        // What the pass would have done to that number, so the line above is about a real change and not a no-op.
+        assertEquals(21_000L, WaitRebase.rebased(15_000L, 6_000, 14_000L))
+    }
+
+    @Test
+    fun everyWaitTheAppWritesCarriesItsBase() {
+        // A number written from the tap base without the marker reads as one from before the base moved, and the next
+        // pass adds the pause to it a second time. The learner and this pass are the two writers, and both say which
+        // base they wrote; a third one that does not would re-open the same hole, so the call sites are the guard.
+        val sources = listOf(
+            "src/main/java/com/fishbot/record/AutoRecord.kt",
+            "src/main/java/com/fishbot/store/WaitRebase.kt"
+        )
+        for (path in sources) {
+            val text = java.io.File(path).readText()
+            var at = text.indexOf("setStepWait(")
+            var seen = 0
+            while (at >= 0) {
+                seen++
+                val call = text.substring(at, minOf(text.length, at + 200))
+                assertTrue("$path writes a wait without its base: ${call.take(120)}", call.contains("tapBase = true"))
+                at = text.indexOf("setStepWait(", at + 1)
+            }
+            assertTrue("$path is expected to write a wait", seen > 0)
+        }
+    }
+
+    @Test
     fun aStepThePassWroteIsNotWalkedAgain() {
         // The numbers it writes are indistinguishable from numbers learned on the new base, so a second pass would add
         // the pause twice. The marker on the row is the guard, and this is the answer the guard gives - so a walk

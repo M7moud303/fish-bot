@@ -1038,7 +1038,11 @@ object AutoRecord {
                 for (step in steps) {
                     if (step.id == repairedStepId) continue
                     val learned = com.fishbot.learn.WaitBudget.learn(step, forThisKind[step.id]) ?: continue
-                    EventRows.setStepWait(context, rowId, kind, step.id, learned)
+                    // With the marker: learn() writes from the tap base by construction (it caps with
+                    // ceilingOf(taught, waited)), so this number is not one the rebase pass has to move. Written
+                    // without it, the number read as one from before the base moved and the next pass added the
+                    // pause to it - and the learner only grows, so there was no way back.
+                    EventRows.setStepWait(context, rowId, kind, step.id, learned, tapBase = true)
                 }
             }
         }
