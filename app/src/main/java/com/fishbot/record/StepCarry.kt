@@ -21,7 +21,6 @@ object StepCarry {
     val KEYS: List<String> = listOf(
         // Required or optional, and how well it has held up on real runs.
         "fallback",
-        "seen",
         "record",
         // The timeout he set by hand, which the fresh recording cannot state.
         "timeoutOverrideMs",
@@ -41,6 +40,11 @@ object StepCarry {
      * replaced, and carrying one would describe a crop that no longer exists.
      */
     val measured: List<String> = listOf(
+        // `seen` is the best score the picture being replaced ever reached, and Fragility.after reads it to say
+        // «الدرجة نزلت من 94% لـ 71%». Carried across a re-teach it compares two different crops, and the new
+        // picture cannot better its own best until it beats a number measured on one that no longer exists -
+        // so the number that decides `fragile` goes where `fragile` already goes.
+        "seen",
         "stable", "stableNear", "fragile", "anchor", "draft", "screen", "label",
         "image", "mask", "x", "y", "pressFx", "pressFy", "matchX", "matchY", "fw", "fh",
         "proof", "proofRunnerUp", "cropAgeMs", "stableGapMs", "waitedMs", "timeoutMs"

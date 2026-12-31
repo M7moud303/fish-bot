@@ -2,6 +2,7 @@ package com.fishbot
 
 import com.fishbot.record.StepCarry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,8 +19,10 @@ class StepCarryTest {
     @Test
     fun theSettingsAndTheLearningTravel() {
         val keys = StepCarry.KEYS.toSet()
-        // The four the row always carried.
-        assertTrue(keys.containsAll(listOf("fallback", "seen", "record", "timeoutOverrideMs")))
+        // The row's own three, minus `seen`, which was carried with them until it turned out to be a score
+        // measured on the picture being replaced rather than a setting about the control.
+        assertTrue(keys.containsAll(listOf("fallback", "record", "timeoutOverrideMs")))
+        assertFalse("seen is the old picture's best score and decides fragile", keys.contains("seen"))
         // The five it did not, and could not get any other way.
         assertTrue(
             "the page's repeat answer and the run's earned wait are carried only here",

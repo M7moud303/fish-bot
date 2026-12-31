@@ -1364,9 +1364,9 @@ class EventDetailPage(
         }
         // The choice, not the note. `repeat` only says he pressed the control twice, which the recorder writes
         // for every such step; repeating the press twelve times because a finger bounced is the bug Flow.kt
-        // records, and the runner requires repeatChosen for exactly that reason. Nothing writes repeatChosen
-        // until there is a switch on this card, so the word does not appear - which is true, because the
-        // feature is not reachable.
+        // records, and the runner requires repeatChosen for exactly that reason. It is written by the «بتتكرر»
+        // switch on this card (askRepeat), and it survives a re-teach through StepCarry.KEYS - the recording
+        // cannot state a choice he made on the page.
         if (step.repeatChosen) bits.add("تتكرر")
         if (!note?.note.isNullOrBlank()) bits.add(note!!.note)
         return bits.joinToString(" · ")
