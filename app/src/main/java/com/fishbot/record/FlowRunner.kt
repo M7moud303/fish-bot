@@ -414,6 +414,15 @@ class FlowRunner(
     private var stepFrames = 0
 
     /**
+     * Frames seen since the row-selection check was armed.
+     *
+     * The same kind of count the timeout branch keeps in [stepFrames]: it is what lets the slow-device line be
+     * asked as a question with two answers instead of one. His phone renders about a frame a second, so a rate
+     * test on its own blames the phone every time - and WRONG_SELECTION could never be said at all.
+     */
+    private var selectionFrames = 0
+
+    /**
      * The look before this one, when it found the step's picture, and how many marginal looks in a
      * row have found it without being pressed on.
      *
@@ -3047,6 +3056,7 @@ class FlowRunner(
         stepRetries = 0
         awaitingSelection = event.confirmGoneAfter == stepIndex
         selectionArmedAt = 0L
+        selectionFrames = 0
         if (stepIndex + 1 < event.steps.size) {
             stepIndex++
             stepStartedAt = 0L
@@ -3535,6 +3545,9 @@ class FlowRunner(
         // Before the step that follows a tapped row: that row must be gone, or it never got selected.
         if (awaitingSelection) {
             if (selectionArmedAt == 0L) selectionArmedAt = nowMs
+            // Counted from the frame that armed it, before the settle returns: a frame that arrives too early to
+            // judge is still a frame the screen had a chance to redraw on.
+            selectionFrames++
             // The row cannot be judged before the screen has had time to answer the press. Asked on the
             // very first frame after the tap, a list that takes longer than one frame to redraw still shows
             // the row and the run stops with WRONG_SELECTION. Same settle, same stamp, as the effect check.
@@ -3553,6 +3566,7 @@ class FlowRunner(
                 log("مش هحكم على اختيار الصف — الفريم بعد ${nowMs - selectionArmedAt}ms")
                 awaitingSelection = false
                 selectionArmedAt = 0L
+                selectionFrames = 0
                 return
             }
             // Read straight after the look that produced it: the matcher's refusal is one fact about
@@ -3570,8 +3584,13 @@ class FlowRunner(
             if (stillThere == true) {
                 // Unless the phone is the suspect: frames slower than the slow-device line mean the list had
                 // no chance to redraw, and that reading blames nobody - the same guard the timeout path makes.
+                // Both measurements, the same AND the timeout branch makes: the phone is at fault only when the
+                // check got fewer looks than a decision needs AND the median says the app is not keeping up. On his
+                // phone the rate test alone was true on every look, so WRONG_SELECTION - the sentence that names the
+                // row and tells him to pick it himself - could not be said at all.
                 abort(
-                    if (medianGapMs() > TimeoutBlame.SLOW_GAP_MS) StopWhy.SLOW_DEVICE else StopWhy.WRONG_SELECTION
+                    if (TimeoutBlame.phoneAtFault(selectionFrames, medianGapMs())) StopWhy.SLOW_DEVICE
+                    else StopWhy.WRONG_SELECTION
                 )
                 return
             }
@@ -3581,6 +3600,7 @@ class FlowRunner(
             if (refusedToTell) return
             awaitingSelection = false
             selectionArmedAt = 0L
+            selectionFrames = 0
         }
         // The dismissal itself runs before the phase dispatch now: see above, where a popup on the
         // screen during DISCOVER is the difference between closing it and waiting ten minutes. The
@@ -4164,6 +4184,7 @@ class FlowRunner(
                             repeatsThisStep = 0
                             awaitingSelection = event.confirmGoneAfter == stepIndex
                             selectionArmedAt = 0L
+                            selectionFrames = 0
                             advancedFrom = -1
                             advancedAt = 0L
                             matchedSincePress = false
