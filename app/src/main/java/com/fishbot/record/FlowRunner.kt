@@ -2598,7 +2598,13 @@ class FlowRunner(
                     )
                 }
                 .minOrNull()
-            val rest = left?.let { " — أرجع لهم بعد ${waitWords(it)}" } ?: ""
+            // The words say what the run does, not what the wait would have been. A run does not restart itself:
+            // this one closes at maxIdleMs (ninety seconds) with NOTHING_ON_SCREEN, so a line promising «أرجع لهم بعد
+            // 25 دقيقة» left him away from the phone for twenty-five minutes and came back to a bot that had stopped
+            // twenty-four minutes earlier, with the event still unplayed. The number stays - it is the useful half,
+            // because it says when the queue will offer that event again - and the line now names the one press that
+            // gets him the wait.
+            val rest = left?.let { " — هقف، وشغّله تاني بعد ${waitWords(it)}" } ?: ""
             log("لسه متلعب من قريب: ${scan.cooling.joinToString(", ")}$rest")
         }
         // An event the day says is unfinished is not "missing today": it is cut off in the middle, and the
@@ -2666,7 +2672,7 @@ class FlowRunner(
                 cutOff.isNotEmpty() -> "مقطوع في نصه — افتح اللعبة وكمّل"
                 unreadable.isNotEmpty() -> "صور الأحداث مش بتتقرا — بدّلها"
                 sweepNear.isNotEmpty() -> "صور الدخول بقت قديمة — بدّلها"
-                scan.missing.isEmpty() && scan.cooling.isNotEmpty() -> "لسه متلعب من قريب — هستنى"
+                scan.missing.isEmpty() && scan.cooling.isNotEmpty() -> "لسه متلعب من قريب — هقف، شغّله تاني بعد كده"
                 // Before the last branch: a row that can never be recognised is the reason nothing is playable, and
                 // «مفيش أحداث ظاهرة» sends him to look at a screen that is fine.
                 scan.blind.isNotEmpty() -> "حدث من غير صورة بداية — علّمه تاني"
