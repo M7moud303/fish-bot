@@ -3134,17 +3134,21 @@ class HomeActivity : Activity(), PageHost {
             // builds - «تسجيل الصور» - read off while recording was running, and went back to off after
             // every press. Every other switch in the app is drawn from a stored value.
             switchOn: Boolean = false,
+            /** A value he reads, not a control: no press, no press effect, and it does not take focus. */
+            readout: Boolean = false,
             onTap: () -> Unit
         ): LinearLayout {
             val t = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
                 background = surface()
-                isClickable = true
-                isFocusable = true
+                isClickable = !readout
+                isFocusable = !readout
                 setPadding(dp(16), dp(8), dp(16), dp(8))
-                setOnClickListener { onTap() }
-                com.iosfeel.IosMotion.applyPressEffect(this)
+                if (!readout) {
+                    setOnClickListener { onTap() }
+                    com.iosfeel.IosMotion.applyPressEffect(this)
+                }
             }
             t.addView(TextView(this).apply {
                 text = label
@@ -3229,16 +3233,11 @@ class HomeActivity : Activity(), PageHost {
                     }
                     build()
                 },
-                // «كل ما اضغط عليه مره يغير السرعه»: a tap moves to the next speed and the tile
-                // shows it. The list is the one the save path already offers, and it is circular.
-                tile("سرعة الحفظ", rateText) {
-                    val i = saveRates.indexOfFirst { it.first == rateMs }
-                    val next = saveRates[if (i < 0) 0 else (i + 1) % saveRates.size]
-                    if (!CaptureService.setImageSaveInterval(this, next.first)) {
-                        Say.show(this, getString(R.string.save_rate_failed))
-                    }
-                    build()
-                }
+                // A readout now, not a control: the rate is a setting he picks once, and it is picked in one place -
+                // the row in «متقدم». A tile that also changed it was a second place to change one number, which is
+                // how two surfaces end up disagreeing about it. The record switch beside this one stays a switch:
+                // starting a session is not the same act as choosing a rate.
+                tile("سرعة الحفظ", rateText, readout = true) {}
             )
         )
         // «نسخة احتياطية»: the one action that survives an uninstall, in the same row of things he
@@ -3533,6 +3532,31 @@ class HomeActivity : Activity(), PageHost {
         // number was settable and read by nothing he could see: a swipe duration for a gesture the bot
         // never makes. The key and the swipe path stay where they are, so a swipe step has somewhere to
         // land when one exists; only the row stops offering it.
+        // Frame saving's own setting, in one place: the row opens the five speeds the save path supports and writes
+        // the one he picks. The tools grid's tile reads it and no longer changes it.
+        card.addView(
+            com.fishbot.ui.Rows.plain(
+                this,
+                "سرعة حفظ الصور",
+                saveRates.firstOrNull { it.first == cfg.frameSaveEveryMs }?.second
+                    ?: "كل " + Counts.seconds((cfg.frameSaveEveryMs / 1000).toInt())
+            ) {
+                val current = com.fishbot.store.BotConfigLoader.load(this).frameSaveEveryMs
+                GlassDialog.menu(
+                    this,
+                    "سرعة حفظ الصور",
+                    saveRates.map { (ms, label) ->
+                        if (ms == current) "$label ✓" else label
+                    }
+                ) { pick ->
+                    val next = saveRates.getOrNull(pick) ?: return@menu
+                    if (!CaptureService.setImageSaveInterval(this, next.first)) {
+                        Say.refuse(this, getString(R.string.save_rate_failed))
+                    }
+                    build()
+                }
+            }
+        )
         card.addView(
             com.fishbot.ui.Rows.plain(this, 
                 "مدة الضغط",
