@@ -26,6 +26,16 @@ object Counts {
 
     fun events(n: Int): String = of(n, "حدث واحد", "حدثين", "أحداث", "حدث")
 
+    /**
+     * The runs a day is credited for, which is not the same count as [events].
+     *
+     * PlayBudget credits a run that played; the ledger's own event line counts every event=done line, and a failed
+     * event writes one and earns nothing. The report he sends calls the first «credited» and the second «event runs»,
+     * and the row on home said «أحداث» for the credited one - the same word the file uses for the other quantity, so
+     * the number he had already seen arrived under a different name. One word for the credited count, in both.
+     */
+    fun credited(n: Int): String = of(n, "واحدة محسوبة", "اتنين محسوبين", "محسوبة", "محسوبة")
+
     fun attempts(n: Int): String = of(n, "محاولة واحدة", "محاولتين", "محاولات", "محاولة")
 
     fun rows(n: Int): String = of(n, "صف واحد", "صفين", "صفوف", "صف")

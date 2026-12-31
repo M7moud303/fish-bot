@@ -3492,7 +3492,9 @@ class HomeActivity : Activity(), PageHost {
         if (minutes <= 0 && events <= 0) return null
         val parts = ArrayList<String>()
         parts.add(if (minutes > 0) Counts.minutes(minutes) else "أقل من دقيقة")
-        if (events > 0) parts.add(Counts.events(events))
+        // «محسوبة», the same word the report uses for this number: it is what PlayBudget credits, not the count of
+        // event lines, and «أحداث» was the word the file uses for that larger one.
+        if (events > 0) parts.add(Counts.credited(events))
         return "النهاردة: " + parts.joinToString(" · ")
     }
 
