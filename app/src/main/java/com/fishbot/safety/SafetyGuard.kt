@@ -51,8 +51,8 @@ object SafetyGuard {
      * Below API 30 there is no way to ask why a process died, so nothing is counted there rather than
      * everything. That is the honest answer, not a hole: an unknown cause is not evidence of a fault.
      */
-    private const val DEATH_CRASH = "crash"
-    private const val DEATH_SYSTEM = "system"
+    internal const val DEATH_CRASH = "crash"
+    internal const val DEATH_SYSTEM = "system"
 
     /**
      * A Java crash that was the app running out of room rather than getting something wrong.
@@ -62,7 +62,18 @@ object SafetyGuard {
      * does not count, and it says so in its own words. The only thing the human-readable description
      * is trusted for is that one phrase; every other reason stays on the numeric code.
      */
-    private const val DEATH_MEMORY = "memory"
+    internal const val DEATH_MEMORY = "memory"
+
+    /**
+     * The platform's exit reasons this app tells apart, named once so the reading can be tested without Android.
+     *
+     * They are the platform's own numbers, inlined from [android.app.ApplicationExitInfo] at compile time: a test
+     * that had to import that class would not be a pure test, and the numbers are not ours to spell out.
+     */
+    internal const val EXIT_CRASH = android.app.ApplicationExitInfo.REASON_CRASH
+    internal const val EXIT_CRASH_NATIVE = android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
+    internal const val EXIT_ANR = android.app.ApplicationExitInfo.REASON_ANR
+    internal const val EXIT_LOW_MEMORY = android.app.ApplicationExitInfo.REASON_LOW_MEMORY
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -121,15 +132,14 @@ object SafetyGuard {
             val info = am.getHistoricalProcessExitReasons(context.packageName, 0, 16)
                 .firstOrNull { it.processName == context.packageName && it.timestamp >= since }
                 ?: return DEATH_SYSTEM
-            when (info.reason) {
-                android.app.ApplicationExitInfo.REASON_CRASH -> {
-                    val description = try { info.description } catch (e: Throwable) { null }
-                    if (description?.contains("OutOfMemoryError") == true) DEATH_MEMORY else DEATH_CRASH
-                }
-                android.app.ApplicationExitInfo.REASON_CRASH_NATIVE,
-                android.app.ApplicationExitInfo.REASON_ANR -> DEATH_CRASH
-                else -> DEATH_SYSTEM
-            }
+            val description = try { info.description } catch (e: Throwable) { null }
+            // Both crash reasons read the description, through one function: a native abort from a failed
+            // allocation is a memory death, and on a 2GB phone that is the ordinary way this process dies - the
+            // frame listener catches Throwable and checks for OutOfMemoryError itself, so what kills the process is
+            // ART aborting a large allocation, which arrives as REASON_CRASH_NATIVE. Read only on REASON_CRASH, two
+            // of those counted as crashes and the app told him «وده كان كراش في التطبيق نفسه» - the sentence that
+            // sends him re-teaching rows that are fine.
+            deathKindOf(info.reason, description)
         } catch (e: Throwable) {
             DEATH_SYSTEM
         }
@@ -218,4 +228,36 @@ object SafetyGuard {
             }
         }
     }
+}
+
+/**
+ * Whether an exit description is the process running out of room rather than getting something wrong.
+ *
+ * The three shapes the platform uses: an unhandled Java [OutOfMemoryError], ART's own "out of memory" line, and
+ * the native abort message for an allocation that could not be served ("Failed to allocate a 26214412 byte
+ * allocation"). Case-insensitive, because the native one is not spelled the Java way.
+ *
+ * Pure, so the reading can be asserted without a process to kill.
+ */
+internal fun isOutOfMemory(description: String?): Boolean {
+    val text = description?.lowercase() ?: return false
+    return "outofmemoryerror" in text || "out of memory" in text || "failed to allocate" in text
+}
+
+/**
+ * What kind of death an exit record describes.
+ *
+ * Both crash reasons - the Java one and the native one - are read for the memory phrases, because the death this
+ * app actually causes on a small phone is ART aborting an allocation. An ANR is a crash in the app's own terms, and
+ * everything else is the system. Anything unrecognised stays a crash exactly as it did before the native branch was
+ * read: the change only narrows on evidence.
+ *
+ * Pure, so all three can be pinned without an exit record.
+ */
+internal fun deathKindOf(reason: Int, description: String?): String = when (reason) {
+    android.app.ApplicationExitInfo.REASON_CRASH,
+    android.app.ApplicationExitInfo.REASON_CRASH_NATIVE ->
+        if (isOutOfMemory(description)) SafetyGuard.DEATH_MEMORY else SafetyGuard.DEATH_CRASH
+    android.app.ApplicationExitInfo.REASON_ANR -> SafetyGuard.DEATH_CRASH
+    else -> SafetyGuard.DEATH_SYSTEM
 }
