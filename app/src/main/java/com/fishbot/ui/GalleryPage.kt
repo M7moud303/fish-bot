@@ -568,6 +568,18 @@ class GalleryPage(private val host: PageHost) :
         if (copied > 0) post { load() }
     }
 
+    /**
+     * The answer to the migration's permission ask.
+     *
+     * The ask went out and the answer went nowhere: no activity routed REQUEST_MIGRATE, so the copy only ran on
+     * the next open and tapping Allow looked like it did nothing. Granted, this runs the migration now; refused,
+     * [migrateOldFrames] asks again on a later open, because the flag is only written after a copy.
+     */
+    internal fun onMigrationAnswered() {
+        if (closing) return
+        migrateOldFrames()
+    }
+
     /** The day a frame belongs to, in the words the page uses: today, yesterday, or the date. */
     private fun dayLabel(at: Long): String {
         // The app's day, not the calendar date: with the day starting at 06:00 the frames of the night belong to
@@ -795,7 +807,7 @@ class GalleryPage(private val host: PageHost) :
 
 
     companion object {
-        private const val REQUEST_MIGRATE = 4303
+        internal const val REQUEST_MIGRATE = 4303
 
         /** Set only by the render harness, so the page can be drawn with frames in it. */
         internal var previewFrames: List<Frame>? = null

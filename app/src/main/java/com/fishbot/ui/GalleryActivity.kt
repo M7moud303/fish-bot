@@ -55,6 +55,21 @@ class GalleryActivity : Activity(), PageHost {
         return super.dispatchTouchEvent(ev)
     }
 
+    /**
+     * The migration's permission answer, sent to the page that asked.
+     *
+     * Without this the answer was dropped on the floor and the copy waited for the next open, so a permission
+     * he granted changed nothing he could see.
+     */
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == GalleryPage.REQUEST_MIGRATE) page?.onMigrationAnswered()
+    }
+
     override fun startForResult(intent: Intent, requestCode: Int) {
         @Suppress("DEPRECATION")
         startActivityForResult(intent, requestCode)

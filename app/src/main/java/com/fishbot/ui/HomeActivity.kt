@@ -5434,6 +5434,23 @@ class HomeActivity : Activity(), PageHost {
         renderStatus()
     }
 
+    /**
+     * The gallery's migration ask, answered, in the window home draws the gallery in.
+     *
+     * The same answer the gallery's own window routes to its page: granted, the old frames come over now rather
+     * than on the next open; refused, nothing happens and a later open asks again.
+     */
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == com.fishbot.ui.GalleryPage.REQUEST_MIGRATE) {
+            findGalleryPage(window.decorView)?.onMigrationAnswered()
+        }
+    }
+
     private fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         // The backup picker's answer, before any page's own: it is home's, not a page's, and it is
