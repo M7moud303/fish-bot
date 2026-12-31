@@ -1518,6 +1518,23 @@ class FlowRunner(
      * them and not others, which put two different measurements with two different ranges into one field. The tenth
      * argument of the callback is the colour agreement again, and this is the only place it is written.
      */
+    /**
+     * How long this step has been waiting, measured from the moment its budget is measured from.
+     *
+     * The ledger's `waited=` is read by [com.fishbot.learn.AttemptHistory.health], which counts a timeout as late when
+     * it reached three fifths of either the wait the step's own hits needed or the budget it ran with. That budget
+     * contains the pause the teach recorded, and the step's clock starts *after* the pause - so a wait measured from
+     * the clock's start is short by exactly the pause: a step taught with a 6s pause and a 14s budget timed out at its
+     * own deadline and was written as `waited=8`, under the 8.4s floor, so a genuine late timeout could never be
+     * counted and the review blamed the picture instead of the wait. The deadline and the full-size search already
+     * read the budget from [StepClock.budgetStart]; this is the third reader of the same number, on the same clock.
+     */
+    private fun stepWaited(now: Long, step: FlowStep): Long =
+        StepClock.elapsed(
+            now,
+            StepClock.budgetStart(stepStartedAt, lastTapAt, step.waitedMs, WaitBudget.pauseInsideBudget(step))
+        )
+
     private fun reportAttempt(
         eventId: String,
         stepId: String,
@@ -3785,7 +3802,7 @@ class FlowRunner(
                         rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH,
                     recognisedBySweep = recognisedBySweep
                 ),
-                StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step))
+                stepWaited(nowMs, step), "absent", stepFrames, howOf(step))
             log("خطوة من غير صورة: ${step.id} — بعديها")
             // advanceStep has exits that do not move the index: the stage-end branch waits for the
             // game to leave the screen, and finishEvent ends the event. Looping on the index alone
@@ -3987,7 +4004,7 @@ class FlowRunner(
                     marginalLooks = 0
                     reportAttempt(
                         event.id, step.id, stepRetries + 1, match, threshold,
-                        StepClock.elapsed(nowMs, stepStartedAt), "skipped-late",
+                        stepWaited(nowMs, step), "skipped-late",
                         stepFrames, howOf(step))
                     status = "${event.name} • ${stepLabel(event)} (الفريم قديم — بستنى واحد جديد)"
                     return
@@ -3996,7 +4013,7 @@ class FlowRunner(
             if (nowMs < resyncUntil && step.action == StepAction.TAP && !monitorOnly) {
                 reportAttempt(
                     event.id, step.id, stepRetries + 1, match, threshold,
-                    StepClock.elapsed(nowMs, stepStartedAt), RunLedger.HELD_RESYNC,
+                    stepWaited(nowMs, step), RunLedger.HELD_RESYNC,
                     stepFrames, howOf(step))
                 status = "${event.name} • ${stepLabel(event)} (بستنى الشاشة تستقر)"
                 return
@@ -4039,7 +4056,7 @@ class FlowRunner(
                     val moving = verdict == PressVerdict.HOLD_MOVING
                     reportAttempt(
                         event.id, step.id, stepRetries + 1, match, threshold,
-                        StepClock.elapsed(nowMs, stepStartedAt),
+                        stepWaited(nowMs, step),
                         if (moving) RunLedger.HELD_MOVING else RunLedger.HELD_UNSETTLED,
                         stepFrames, howOf(step))
                     status = if (moving) {
@@ -4063,7 +4080,7 @@ class FlowRunner(
             if (firstHit) {
                 reportAttempt(
                     event.id, step.id, stepRetries + 1, match, threshold,
-                    StepClock.elapsed(nowMs, stepStartedAt),
+                    stepWaited(nowMs, step),
                     // Which route found it: "exact" and "scaled" say the picture worked, "text" says the
                     // tree did. A flow that only ever reads "scaled" is one that will miss at another
                     // resolution, and now the log says so instead of it being a coin flip.
@@ -4196,7 +4213,7 @@ class FlowRunner(
                                 deadGapLogged = unchangedTaps
                                 reportAttempt(
                                     event.id, step.id, stepRetries + 1, match, threshold,
-                                    StepClock.elapsed(nowMs, stepStartedAt),
+                                    stepWaited(nowMs, step),
                                     RunLedger.heldDeadGap(rung), stepFrames, howOf(step))
                                 log(
                                     "الشاشة مردّتش على الدوسة — هستنى ${rung / 1000} ثانية " +
@@ -4259,7 +4276,7 @@ class FlowRunner(
                         )
                         reportAttempt(
                             event.id, step.id, stepRetries + 1, null, threshold,
-                            StepClock.elapsed(nowMs, stepStartedAt),
+                            stepWaited(nowMs, step),
                             when {
                                 diff.changed == 0 -> "tap-no-change"
                                 atBox.changed > 0 -> "tap-changed-where-tapped"
@@ -4542,7 +4559,6 @@ class FlowRunner(
             // fine.
             // Did this step run out of a budget that its own hits say was too short? Then the app is the
             // one that was wrong, not the event, and STEP_TIMEOUT would bench a row that works.
-            val waited = StepClock.elapsed(nowMs, stepStartedAt)
             // Late is the app's own grown budget running out, not the flat taught number: only a step
             // whose hits have taught the app a wait can be "still on its way". The old test was three
             // fifths of whatever the budget was, and this branch is only reached once the budget is
@@ -4678,7 +4694,7 @@ class FlowRunner(
             if (refusedPlacement != null) {
                 reportAttempt(
                     event.id, step.id, stepRetries + 1, refusedPlacement, threshold,
-                    StepClock.elapsed(nowMs, stepStartedAt), "rejected:colour", stepFrames, howOf(step))
+                    stepWaited(nowMs, step), "rejected:colour", stepFrames, howOf(step))
                 val nearScore = String.format(java.util.Locale.US, "%.2f", refusedPlacement.score)
                 val colourScore = String.format(java.util.Locale.US, "%.2f", refusedPlacement.chroma)
                 log("صورة ${step.id} كانت على الشاشة بس اللون مش قريب (أحسن $nearScore · لون $colourScore)")
@@ -4741,7 +4757,7 @@ class FlowRunner(
                 StepFallback.RETRY -> {
                     reportAttempt(
                         event.id, step.id, stepRetries + 1, near, threshold,
-                        StepClock.elapsed(nowMs, stepStartedAt),
+                        stepWaited(nowMs, step),
                         // A refusal is not a miss: the picture was there and its colour was wrong,
                         // and that is a different line from the game hiding the step.
                         when {
@@ -4876,7 +4892,7 @@ class FlowRunner(
                     // step that is supposed to be missing look like drift.
                     reportAttempt(
                         event.id, step.id, stepRetries + 1, null, threshold,
-                        StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step))
+                        stepWaited(nowMs, step), "absent", stepFrames, howOf(step))
                     log("خطوة اختيارية مش موجودة: ${step.id} — بعديها")
                     status = "${event.name} • عدّيت الخطوة ${StopWhy.stepNumber(stepIndex)}"
                     stepRetries = 0
@@ -4906,7 +4922,7 @@ class FlowRunner(
                         // this page was built to end, and this branch wrote no attempt line at all.
                         reportAttempt(
                             event.id, step.id, stepRetries + 1, near, threshold,
-                            StepClock.elapsed(nowMs, stepStartedAt),
+                            stepWaited(nowMs, step),
                             if (noAnchor) "rejected:no-anchor" else "rejected:ambiguous",
                             stepFrames, howOf(step)
                         )

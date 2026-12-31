@@ -50,6 +50,17 @@ class LateTimeoutTest {
     }
 
     @Test
+    fun theWaitIsReadOnTheBudgetClockOrThePauseHidesALateTimeout() {
+        // A step taught with a 6s pause stores 14s (the pause plus eight), and its own clock starts when the pause
+        // ends. So a timeout written from the clock's start says 8s for a step that waited its whole 14s from the tap -
+        // under the 8.4s floor this class's rule builds from the budget - and the late timeout is not counted, which
+        // sends him to re-teach a picture that was fine. The runner writes the wait from the budget's own moment
+        // (FlowRunner.stepWaited); this pins what the reader does with each of the two numbers.
+        assertEquals(0, health(waited = 8_000, budget = 14_000).lateTimeouts)
+        assertEquals(2, health(waited = 14_000, budget = 14_000).lateTimeouts)
+    }
+
+    @Test
     fun theBudgetIsHalfTheFloorAndWithoutItNothingIsLate() {
         // No budget, no p90, no floor: the state every step was in before the budget was passed in.
         assertEquals(0, health(waited = 2900, budget = 0).lateTimeouts)
