@@ -54,15 +54,31 @@ object WindowNames {
         return (android.os.SystemClock.elapsedRealtime() - atUp).coerceAtLeast(0L)
     }
 
-    /** How long ago the screen was read, in words he can act on. */
+    /**
+     * How long ago the screen was read, in words he can act on.
+     *
+     * A tree that was never walked has no age, and this says so itself rather than trusting the caller's guard:
+     * [ageMs] answers Long.MAX_VALUE for that state, and divided down and narrowed to an Int it printed
+     * «قبل -2047687697 ساعة». The one caller sits behind `names.isNotEmpty()` today, which is why nobody saw it.
+     */
     fun age(context: android.content.Context): String {
-        val seconds = ageMs() / 1000L
-        return when {
-            seconds < 60 -> "قبل ثواني"
-            // The app's own rule for an Arabic count: a screen read two minutes ago is «قبل
-            // دقيقتين», not «قبل 2 دقيقة», and this line sits under a name he is told to press.
-            seconds < 3600 -> "قبل " + com.fishbot.ui.Counts.minutes((seconds / 60).toInt())
-            else -> "قبل " + com.fishbot.ui.Counts.hours((seconds / 3600).toInt())
-        }
+        val atUp = TreeSnapshot.takenAtUp
+        return ageWords(
+            if (atUp <= 0L) -1L
+            else (android.os.SystemClock.elapsedRealtime() - atUp).coerceAtLeast(0L) / 1000L
+        )
+    }
+
+    /**
+     * The same words from whole seconds, and a negative for a screen that was never read.
+     *
+     * Pure, so the sentence is checkable without a phone: the app's own rule for an Arabic count says a screen read
+     * two minutes ago is «قبل دقيقتين», not «قبل 2 دقيقة», and this line sits under a name he is told to press.
+     */
+    internal fun ageWords(seconds: Long): String = when {
+        seconds < 0L -> "لسه مقريتش الشاشة"
+        seconds < 60 -> "قبل ثواني"
+        seconds < 3600 -> "قبل " + com.fishbot.ui.Counts.minutes((seconds / 60).toInt())
+        else -> "قبل " + com.fishbot.ui.Counts.hours((seconds / 3600).toInt())
     }
 }
