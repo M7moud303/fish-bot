@@ -42,10 +42,23 @@ object AccessibilityLost {
     fun decideWithoutCapture(teachLive: Boolean): Action =
         if (teachLive) Action.CANCEL_TEACH else Action.NOTHING
 
+    /**
+     * What a lost service has to end, from the three facts.
+     *
+     * The teach is asked about first, whatever the capture is doing. It is not the capture: it records from the
+     * accessibility service's own screenshots, which is what makes a session with no pictures possible at all - so a
+     * teach can be live with no capture service running, and asked after the capture test it was left live with no
+     * service object at all. That session said it was recording with no taps and no frames behind it, and every
+     * later teach was refused ALREADY_RECORDING with nothing on screen saying why: the ghost session
+     * [decideWithoutCapture] exists to close, in the one case where there is no service object to ask.
+     *
+     * The capture is still left alone when nothing is live, because a service he switched off and on must not cost
+     * him the projection consent again.
+     */
     fun decide(captureRunning: Boolean, teachLive: Boolean, runLive: Boolean): Action = when {
-        !captureRunning -> Action.NOTHING
         teachLive && runLive -> Action.CANCEL_TEACH_AND_END_RUN
         teachLive -> Action.CANCEL_TEACH
+        !captureRunning -> Action.NOTHING
         runLive -> Action.END_RUN
         else -> Action.NOTHING
     }

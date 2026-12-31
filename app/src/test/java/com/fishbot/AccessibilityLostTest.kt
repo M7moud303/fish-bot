@@ -59,10 +59,23 @@ class AccessibilityLostTest {
     }
 
     @Test
-    fun nothingIsDecidedWhenNothingIsRunning() {
+    fun aTeachIsCancelledEvenWithTheCaptureNotRunning() {
+        // A teach is not the capture: it records from the accessibility service's own screenshots, so it can be live
+        // with no capture service running. Asked after the capture test, it was left live with no service object at
+        // all - a session that said it was recording with no taps and no frames behind it, and every later teach
+        // refused ALREADY_RECORDING with nothing on screen saying why.
+        assertEquals(Action.CANCEL_TEACH, AccessibilityLost.decide(false, teachLive = true, runLive = false))
         assertEquals(
-            Action.NOTHING,
+            Action.CANCEL_TEACH_AND_END_RUN,
             AccessibilityLost.decide(false, teachLive = true, runLive = true)
         )
+    }
+
+    @Test
+    fun nothingIsDecidedWhenNothingIsLive() {
+        // And the capture is still left alone when nothing is live: a service he switched off and on must not cost
+        // him the projection consent again.
+        assertEquals(Action.NOTHING, AccessibilityLost.decide(false, teachLive = false, runLive = false))
+        assertEquals(Action.NOTHING, AccessibilityLost.decide(false, teachLive = false, runLive = true))
     }
 }
