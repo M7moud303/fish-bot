@@ -385,6 +385,14 @@ object RunLedger {
         cells: Int = -1,
         floor: Int = -1,
         /**
+         * The account this press was made on, written after t= so the report files the line beside the run it explains.
+         *
+         * Without it every press line landed in the report's «بدون حساب» block, apart from its own run=begin,
+         * run=end and attempt= lines - and the run whose presses all read as nothing is exactly the run those lines
+         * exist to explain. press=age has written acct= since it was added; this family did not.
+         */
+        acct: String = "",
+        /**
          * The screen's own noise threshold at the moment of the press, or -1 when it was not measured.
          *
          * [com.fishbot.capture.NoiseFloor.threshold] is what every cell comparison is judged against, and until this
@@ -394,7 +402,7 @@ object RunLedger {
          * measured 26 and a run whose first presses were judged by the constant are not the same line.
          */
         noise: Int = -1
-    ): String = "t=$at press=elsewhere event=${clean(event)} step=${clean(step)} " +
+    ): String = "t=$at press=elsewhere acct=${clean(acct)} event=${clean(event)} step=${clean(step)} " +
         "box=${clean(box)} share=${String.format(Locale.US, "%.3f", share)} popup=${clean(popup)} gone=$gone" +
         (if (changed >= 0 && cells >= 0 && floor >= 0) " changed=$changed cells=$cells floor=$floor" else "") +
         (if (noise >= 0) " noise=$noise" else "")
@@ -418,8 +426,9 @@ object RunLedger {
         changed: Int = -1,
         cells: Int = -1,
         floor: Int = -1,
+        acct: String = "",
         noise: Int = -1
-    ): String = "t=$at press=nothing event=${clean(event)} step=${clean(step)} " +
+    ): String = "t=$at press=nothing acct=${clean(acct)} event=${clean(event)} step=${clean(step)} " +
         "box=${clean(box)} share=${String.format(Locale.US, "%.3f", share)} dead=$dead" +
         (if (changed >= 0 && cells >= 0 && floor >= 0) " changed=$changed cells=$cells floor=$floor" else "") +
         (if (noise >= 0) " noise=$noise" else "")
@@ -438,7 +447,7 @@ object RunLedger {
         floor: Int = -1,
         noise: Int = -1
     ): Boolean = append(
-        context, pressNothingLine(at, event, step, box, share, dead, changed, cells, floor, noise)
+        context, pressNothingLine(at, event, step, box, share, dead, changed, cells, floor, accountOf(context), noise)
     )
 
     /**
@@ -885,7 +894,8 @@ object RunLedger {
         /** The screen's measured noise floor at this press, or -1 when it was not measured. See the line builder. */
         noise: Int = -1
     ): Boolean = append(
-        context, pressElsewhereLine(at, event, step, box, share, popup, gone, changed, cells, floor, noise)
+        context,
+        pressElsewhereLine(at, event, step, box, share, popup, gone, changed, cells, floor, accountOf(context), noise)
     )
 
     /** Queues the start of a run. Same queue and same trim as an attempt: one kind of line, one file. */

@@ -39,6 +39,22 @@ class LedgerLineShapeTest {
     }
 
     @Test
+    fun bothPressLinesCarryTheAccountSoTheReportFilesThemWithTheirRun() {
+        // Without acct= the report groups them into «بدون حساب», apart from their own run=begin and run=end - and the
+        // run whose presses all read as nothing is exactly the run those lines exist to explain.
+        val elsewhere = RunLedger.pressElsewhereLine(
+            at = at, event = "rowpath:e", step = "s1", box = "1,2,3x4", share = 0.5f, popup = "no", acct = "acc1"
+        )
+        opensWithTime(elsewhere)
+        assertTrue(elsewhere, elsewhere.contains("acct=acc1"))
+        val nothing = RunLedger.pressNothingLine(
+            at = at, event = "rowpath:e", step = "s1", box = "1,2,3x4", share = 0.01f, dead = 2, acct = "acc1"
+        )
+        opensWithTime(nothing)
+        assertTrue(nothing, nothing.contains("acct=acc1"))
+    }
+
+    @Test
     fun thePressAgeLineCarriesTheTimeAndTheAccount() {
         val line = RunLedger.pressAgeLine(at, "step-0", 240L, "acc1")
         opensWithTime(line)
