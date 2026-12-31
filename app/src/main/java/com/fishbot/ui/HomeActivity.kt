@@ -760,6 +760,10 @@ class HomeActivity : Activity(), PageHost {
                 // The sixth gate: with the autopilot off a run cannot press at all, so the button has
                 // to name it instead of starting a session that does nothing.
                 autopilot = com.fishbot.store.BotConfigLoader.load(this).autopilot,
+                // And the pause he set by hand: a run started on it sees no frame at all and dies five seconds
+                // later on the dead man, with a sentence about the camera. The switch that undoes it is on this
+                // page, so the press refuses and names it rather than starting that run.
+                capturePaused = com.fishbot.capture.CaptureService.paused,
                 // The session's own read, so the button names the stop the press will actually meet: the account
                 // is unknown until it is identified on the screen, and switching account clears it again.
                 accountKnown = com.fishbot.store.AccountStore.identityKnown(this),
@@ -916,6 +920,13 @@ class HomeActivity : Activity(), PageHost {
                 // open the screen that fixes them; this one's fix is a page he has to be standing on.
                 closeAnyPageOverHome()
                 Say.refuse(this, "الأوتوبايليت مقفول — شغّله من مفتاحه تحت، وبعدها ابدأ")
+                renderStatus()
+            }
+            Gates.Opens.PAUSED -> {
+                // The same shape as the autopilot's: the switch that fixes it is on this page, so home is where he has
+                // to be standing, and the sentence names the switch rather than a screen.
+                closeAnyPageOverHome()
+                Say.refuse(this, "الالتقاط موقوف — رجّعه من مفتاح «تسجيل الصور»")
                 renderStatus()
             }
             // Stop, and every shut gate: the badge path asks them in the gates' own order and

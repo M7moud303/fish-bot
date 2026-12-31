@@ -200,6 +200,24 @@ class StartButtonTest {
     }
 
     @Test
+    fun aPausedCaptureRefusesTheStartAndNamesTheSwitch() {
+        // pause() refuses while a run is live, so a live run on a paused capture is a run started after the pause -
+        // and it can never see a frame. It used to start and die five seconds later on the dead man, blaming the
+        // camera; the press refuses now and names the switch that undoes it.
+        val paused = ready().copy(capturePaused = true)
+        assertEquals(Gates.Opens.PAUSED, Gates.startButton(paused).opens)
+        assertTrue(Gates.startButton(paused).subtitle.contains("تسجيل الصور"))
+        // It does not outrank a gate that refuses on its own account...
+        assertEquals(Gates.Opens.SAFETY, Gates.startButton(paused.copy(safeMode = true)).opens)
+        assertEquals(Gates.Opens.TEACH, Gates.startButton(paused.copy(rows = 0, taught = 0)).opens)
+        assertEquals(Gates.Opens.ACCOUNT, Gates.startButton(paused.copy(accountKnown = false)).opens)
+        assertEquals(Gates.Opens.AUTOPILOT, Gates.startButton(paused.copy(autopilot = false)).opens)
+        // ...and it does come before the two spent warnings, which let the press through.
+        assertEquals(Gates.Opens.PAUSED, Gates.startButton(paused.copy(overlay = false, overlayAsked = true)).opens)
+        assertEquals(Gates.Opens.PAUSED, Gates.startButton(paused.copy(batteryFree = false, batteryAsked = true)).opens)
+    }
+
+    @Test
     fun aSpentWarningDoesNotOutrankAGateThatStillRefuses() {
         // The press that declines the bubble spends its one warning, so this is the ordinary state of a
         // phone without the overlay permission - and the line under it promised a start over safe mode, an

@@ -157,6 +157,9 @@ class PageBar(
         Gates.Opens.AUTOPILOT -> "الأوتوبايليت"
         // The account page, where the account is taught from the screen.
         Gates.Opens.ACCOUNT -> "الحساب"
+        // The capture he paused by hand: a run started on it sees no frame at all, and the switch that undoes it is
+        // on this page.
+        Gates.Opens.PAUSED -> "الالتقاط"
         Gates.Opens.START -> "شغّل"
     }
 
