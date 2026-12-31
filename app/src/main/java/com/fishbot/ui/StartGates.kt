@@ -83,15 +83,6 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         askForAccessibility()
         return false
     }
-    // A capture he paused by hand gives a run no frame at all: it dies five seconds later on the dead man, with a
-    // sentence about the camera, on a state this app set itself. The switch that undoes it is on home, so the press is
-    // refused with the sentence that names it - here, in the funnel every start goes through, and not in the button:
-    // a paused capture is a running one (CaptureService.pause refuses otherwise), so the button's first branch is
-    // «إيقاف» and a pause gate there can never be drawn.
-    Gates.pausedStartLine(com.fishbot.capture.CaptureService.paused)?.let { line ->
-        Say.refuse(this, line)
-        return false
-    }
     // The bubble is one of two stop controls, and the other one does not need this permission: the
     // run's own notification carries an ACTION_STOP, and the session cannot start at all without
     // notifications (the gate below). So a missing overlay costs him the thumb control, not the run -
@@ -226,6 +217,20 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
     // exitSafeMode records that this stint was left by a passing check, so calling it on an ordinary press would
     // write that fact for a stint that never happened and stop safe mode arming on this install.
     if (inSafeMode) SafetyGuard.exitSafeMode(this)
+    // A capture he paused by hand gives a run no frame at all: it dies five seconds later on the dead man, with a
+    // sentence about the camera, on a state this app set itself. The switch that undoes it is on home, so the press is
+    // refused with the sentence that names it - here, after every gate that refuses on its own account and before the
+    // two warnings that let the press through. Asked earlier it hid the screen the button promised: with notifications
+    // off the button said «الدوسة بتفتح مكانها» and the press refused without opening it, and with safe mode on the
+    // button promised the safety check while the press refused before it - so the one press that clears safe mode was
+    // the one this refused.
+    //
+    // And not in the start button: a paused capture is a running one (CaptureService.pause refuses otherwise), so the
+    // button's first branch is «إيقاف» and a pause gate there can never be drawn.
+    Gates.pausedStartLine(com.fishbot.capture.CaptureService.paused)?.let { line ->
+        Say.refuse(this, line)
+        return false
+    }
     // Battery optimisation is durability, not capability: the run starts and plays, and what he
     // loses is the guarantee that the system will not stop it half way. It is a warning now, and the
     // sentence says what actually happens - a run the phone ended is recorded as a cut run with its
