@@ -983,7 +983,16 @@ class CaptureService : Service() {
          * The walk from the home screen to this mode, when the mode has one: the way back when the game
          * ends a run somewhere else. Null for a row he picked by hand, which has no path of its own.
          */
-        val path: FlowEvent?
+        val path: FlowEvent?,
+        /** The book this farm's own count is kept under: the mode's farm slot, or the play event for a plain farm. */
+        val bookSlot: String = play.id,
+        /** The farms of the mode this one belongs to, in his order. Empty for a row he picked by hand. */
+        val farms: List<ModeFarm> = emptyList(),
+        val modeId: String = "",
+        /** The mode's ceiling across all its farms, and where this one sits in it. */
+        val modeCeiling: Int = 0,
+        val farmIndex: Int = 0,
+        val farmCount: Int = 0
     ) {
         var runsDone = 0
         var startedAt = 0L
@@ -2970,6 +2979,15 @@ class CaptureService : Service() {
         // about the app walking in on its own, not about whether the mode has steps - so a hand-started mode used to
         // walk him to the door and stop there. The switch is there now and it is still not the judge here: pressing
         // شغّل plays what is inside whether it is on or off, and the words on the page and in the toast say that.
+        // A mode that holds farms plays them in turn, and its own play block is not what plays: the farm list is
+        // the mode's content then. Asked before the play check below, because a mode made only of farms has no
+        // play block of its own and would otherwise end here with «المسار بيوصلك وبس».
+        val modeFarms = if (isRow) emptyList() else (entry?.farms ?: emptyList())
+        if (entry != null && modeFarms.isNotEmpty()) {
+            log("mode: $title — ${modeFarms.size} مزرعة، بمشي عليهم بالترتيب")
+            startFarms(entry)
+            return
+        }
         val play = row?.forcedPlayEvent ?: entry?.playEvent
             ?: if (ModeRun.handStarted) entry?.playEventWhenHandStarted else null
         if (play == null) {
@@ -3008,8 +3026,15 @@ class CaptureService : Service() {
         play: FlowEvent,
         rule: RunsRule,
         entry: ModeEntry?,
-        row: EventRow? = null
+        row: EventRow? = null,
+        bookSlot: String = "",
+        farms: List<ModeFarm> = emptyList(),
+        modeId: String = "",
+        modeCeiling: Int = 0,
+        farmIndex: Int = 0,
+        farmCount: Int = 0
     ) {
+        val slot = bookSlot.ifBlank { play.id }
         val entryPicture = play.entry?.let { FlowLoader.openImage(this, it) }
         if (entryPicture == null) {
             // Every decision in the loop is read from this picture: "the game is offering it again" and
@@ -3022,7 +3047,11 @@ class CaptureService : Service() {
             return
         }
         val usedUp = usedUpPathOf(row, entry)?.let { FlowLoader.openImage(this, it) }
-        val loop = Farm(title, play, rule, entryPicture, usedUp, entry?.pathEvent)
+        val loop = Farm(
+            title, play, rule, entryPicture, usedUp, entry?.pathEvent,
+            bookSlot = slot, farms = farms, modeId = modeId, modeCeiling = modeCeiling,
+            farmIndex = farmIndex, farmCount = farmCount
+        )
         // The ceiling and the hour survive a restart: they are what bounds a loop that spends his
         // attempts, and a number that resets whenever the OS kills the app bounds nothing.
         // Wall clock, not elapsedRealtime: the book is kept per calendar day and its hour is compared
@@ -3048,8 +3077,8 @@ class CaptureService : Service() {
         val todayKey = com.fishbot.record.TodaySource.dayKey(this)
         val yesterdayKey = com.fishbot.record.PlayBudget.dayKeyAt(now - 24L * 60L * 60L * 1000L, hour)
         val live = FarmBook.adopt(
-            FarmBook.read(this, play.id, runAccountId, todayKey),
-            FarmBook.read(this, play.id, runAccountId, yesterdayKey),
+            FarmBook.read(this, slot, runAccountId, todayKey),
+            FarmBook.read(this, slot, runAccountId, yesterdayKey),
             now, rule.budgetMs
         )
         val book = FarmBook.resume(live, now, ceiling, rule.budgetMs)
@@ -3102,6 +3131,86 @@ class CaptureService : Service() {
     }
 
     /**
+     * Starts the next farm of a mode that holds several, or says why there is none.
+     *
+     * The turn is arithmetic and lives in FarmTurn; this is the part that reads the books and loads the row. A farm
+     * whose row is not on the phone is skipped, not played and not a failure at that point - the modes page names it,
+     * so the skip is visible where he can act on it. A mode whose farms have all had their rounds today ends with the
+     * day's ceiling, and one whose farms are all missing says so in its own words, because those are two different
+     * facts about his phone and one sentence for both would be a sentence he cannot use.
+     */
+    private fun startFarms(entry: ModeEntry) {
+        val farms = entry.farms
+        if (farms.isEmpty()) return
+        val title = entry.mode.title
+        val modeId = entry.mode.id
+        val now = System.currentTimeMillis()
+        val hour = com.fishbot.record.FlowPrefs.dayStartHour(this)
+        val todayKey = com.fishbot.record.TodaySource.dayKey(this)
+        val yesterdayKey = com.fishbot.record.PlayBudget.dayKeyAt(now - 24L * 60L * 60L * 1000L, hour)
+        // Each farm's own count for the day, read the way startFarm will read it: today's book, yesterday's adopted
+        // while it is still inside its own budget, and resume keeping the count when the hour has run out.
+        fun done(rowId: String): Int {
+            val farm = farms.firstOrNull { it.rowId == rowId } ?: return 0
+            val slot = FarmBook.farmSlot(modeId, rowId)
+            val rule = ModeCatalogue.farmRule(entry, farm)
+            val live = FarmBook.adopt(
+                FarmBook.read(this, slot, runAccountId, todayKey),
+                FarmBook.read(this, slot, runAccountId, yesterdayKey),
+                now, rule.budgetMs
+            )
+            return FarmBook.resume(live, now, rule.ceilingUsed(), rule.budgetMs).runs
+        }
+        val modeCeiling = entry.runs?.ceilingUsed() ?: ModeFarm.DEFAULT_FARM_CEILING
+        val total = FarmTurn.total(farms, ::done)
+        if (FarmTurn.modeClosed(total, modeCeiling)) {
+            val line = "خلص سقف الوضع: $total/$modeCeiling لفة على كل المزارع — بيرجع من الأول بكرة"
+            log("farm: $title — $line")
+            ModeRun.report(line)
+            endMode(StopWhy.SAFETY_CEILING.line() + " ($total/$modeCeiling)")
+            return
+        }
+        val skip = HashSet<String>()
+        var farm: ModeFarm? = null
+        var row: EventRow? = null
+        while (true) {
+            val candidate = FarmTurn.inTurn(farms, ::done) { it in skip } ?: break
+            val loaded = EventRows.get(this, candidate.rowId)
+            if (loaded != null && loaded.forcedPlayEvent != null) {
+                farm = candidate
+                row = loaded
+                break
+            }
+            skip.add(candidate.rowId)
+        }
+        val chosen = farm
+        val chosenRow = row
+        if (chosen == null || chosenRow == null) {
+            val line = if (FarmTurn.allDone(farms, ::done)) {
+                "كل مزارع $title خلصت النهارده — بيرجعوا من الأول بكرة"
+            } else {
+                "مفيش مزرعة تشتغل — اللي في الوضع مش موجود على الموبايل"
+            }
+            log("farm: $title — $line")
+            ModeRun.report(line)
+            endMode(StopWhy.SAFETY_CEILING.line())
+            return
+        }
+        val index = farms.indexOfFirst { it.rowId == chosen.rowId }
+        ModeRun.report("مزرعة ${index + 1}/${farms.size} — ${chosenRow.name}")
+        log(
+            "farm: $title — مزرعة ${index + 1}/${farms.size} (${chosenRow.name})، حتى ${chosen.ceiling} لفة، " +
+                "و${total}/${modeCeiling} للوضع"
+        )
+        startFarm(
+            chosenRow.name, chosenRow.forcedPlayEvent!!, ModeCatalogue.farmRule(entry, chosen), entry, chosenRow,
+            bookSlot = FarmBook.farmSlot(modeId, chosen.rowId),
+            farms = farms, modeId = modeId, modeCeiling = modeCeiling,
+            farmIndex = index, farmCount = farms.size
+        )
+    }
+
+    /**
      * One round is over. The next one waits for the game to come back to its entry screen.
      *
      * endMode is deliberately not called here: it closes the tap gate and puts the autopilot back to
@@ -3118,7 +3227,7 @@ class CaptureService : Service() {
         // false. loop.startedAt is never zero - resume returns now when it is, and startFarm takes it
         // from the book - so the key stays valid.
         FarmBook.write(
-            this, loop.play.id, runAccountId,
+            this, loop.bookSlot, runAccountId,
             FarmBook.Stored(loop.runsDone, loop.startedAt),
             // The day the window STARTED, on the app's own boundary - not today's key, which would reopen the bug this
             // key order exists to close: a farm begun at 23:50 writing its 00:05 round under the new day.
@@ -3262,6 +3371,22 @@ class CaptureService : Service() {
                     com.fishbot.record.DrainedFrame.note(
                         this, bmp, rowId, modeId, System.currentTimeMillis()
                     )
+                }
+                // A farm inside a mode that holds several: when this one has spent its own ceiling, or the game is
+                // out of attempts for it, the mode moves to the next farm rather than ending - that is what makes a
+                // mode a turn of event sets. Every other ending ends the mode, because they are about the phone or
+                // about the game, not about this farm having had its rounds.
+                if (loop.farms.isNotEmpty() && loop.modeId.isNotBlank() &&
+                    (verdict.why == StopWhy.SAFETY_CEILING || verdict.why == StopWhy.ATTEMPTS_GONE)
+                ) {
+                    val mode = ModeCatalogue.entry(this, loop.modeId)
+                    if (mode != null) {
+                        log("farm: ${loop.title} خلص — بمشي على المزرعة اللي بعدها")
+                        ModeRun.report("خلصت ${loop.title} — بمشي على المزرعة اللي بعدها")
+                        endFarm()
+                        startFarms(mode)
+                        return
+                    }
                 }
                 // A clean stop: said, then ended. It never goes through abort(), which is what writes
                 // the event's failure streak - the game running out of entries is not a broken row.

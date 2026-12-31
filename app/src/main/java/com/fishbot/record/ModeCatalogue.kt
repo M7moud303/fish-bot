@@ -545,6 +545,22 @@ object ModeCatalogue {
     }
 
     /**
+     * The rule one farm plays under: the mode's rule, with the farm's own ceiling.
+     *
+     * A farm's ceiling is his number for that farm, so it is the one that bounds the loop; the mode's budget and
+     * settle are properties of the mode and carry over unchanged. A mode with no rule at all still gets one, built
+     * from the catalogue's own defaults - a farm with no ceiling would repeat for ever.
+     */
+    fun farmRule(entry: ModeEntry, farm: ModeFarm): RunsRule {
+        val base = entry.runs ?: RunsRule(
+            ceiling = farm.ceiling,
+            budgetMs = DEFAULT_RUN_BUDGET_MS,
+            settleMs = DEFAULT_RUN_SETTLE_MS
+        )
+        return base.copy(ceiling = farm.ceiling)
+    }
+
+    /**
      * The farms a mode's file names, in his order.
      *
      * A farm with no row id is dropped rather than kept as a blank: it can name nothing, and a mode that kept it

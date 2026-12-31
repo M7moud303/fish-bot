@@ -58,6 +58,14 @@ object FarmBook {
             ?: Stored(0, 0L)
     }
 
+    /**
+     * The slot one farm's book is kept under: the mode, and the row it plays.
+     *
+     * Per farm and not per mode, because a mode that holds several farms gives each its own ceiling for the day;
+     * and scoped by the mode, because the same row can be a farm of two modes and each of those is its own turn.
+     */
+    internal fun farmSlot(modeId: String, rowId: String): String = "$modeId~farm~$rowId"
+
     private const val PREFS = "farm_book"
 
     /**

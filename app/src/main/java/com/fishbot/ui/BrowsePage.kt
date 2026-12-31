@@ -1894,6 +1894,29 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             })
         }
 
+        // The farms this mode plays in turn, in his order. A mode with none plays its own steps, which is every mode
+        // on his phone today, and says so rather than showing an empty section. A farm whose row is not on the phone
+        // is named here: the run skips it, and a skip he cannot see is a mode that quietly plays less than he asked.
+        if (entry.farms.isNotEmpty()) {
+            root.addView(sectionHeader("المزارع"))
+            for ((i, farm) in entry.farms.withIndex()) {
+                val farmRow = com.fishbot.store.EventRows.get(context, farm.rowId, accountId)
+                root.addView(
+                    sub(
+                        if (farmRow == null) {
+                            "${i + 1}. صف مش موجود على الموبايل — هيتعدى لحد ما يرجع"
+                        } else {
+                            "${i + 1}. ${farmRow.name} — حتى ${farm.ceiling} لفة"
+                        }
+                    )
+                )
+            }
+            // Which farm it is on right now, in the loop's own words - the same string the banner shows, so the
+            // page and the run cannot name two different farms.
+            if (com.fishbot.record.ModeRun.running == modeId && com.fishbot.record.ModeRun.status.isNotBlank()) {
+                root.addView(sub("شغال دلوقتي: ${com.fishbot.record.ModeRun.status}"))
+            }
+        }
         root.addView(
             autoPlaySwitch(
                 label = "التشغيل جوه الوضع",
