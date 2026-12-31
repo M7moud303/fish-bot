@@ -2989,8 +2989,11 @@ class CaptureService : Service() {
         // 100 and every line printed /5000.
         val ceiling = rule.ceilingUsed()
         // The run's own account, the same one countRunMinutes holds: the ceiling is one account's day.
+        // The day the app is on, not the calendar date of this instant: the ceiling, the marks and the report have to
+        // name one day, and with the hour set the two are not the same.
         val book = FarmBook.resume(
-            FarmBook.read(this, play.id, runAccountId, now), now, ceiling, rule.budgetMs
+            FarmBook.read(this, play.id, runAccountId, com.fishbot.record.TodaySource.dayKey(this)),
+            now, ceiling, rule.budgetMs
         )
         if (book.runs >= ceiling) {
             // The app's own ceiling and its own count, and nothing about the game's day. «لفة النهارده
@@ -3059,7 +3062,11 @@ class CaptureService : Service() {
         FarmBook.write(
             this, loop.play.id, runAccountId,
             FarmBook.Stored(loop.runsDone, loop.startedAt),
-            loop.startedAt
+            // The day the window STARTED, on the app's own boundary - not today's key, which would reopen the bug this
+            // key order exists to close: a farm begun at 23:50 writing its 00:05 round under the new day.
+            com.fishbot.record.PlayBudget.dayKeyAt(
+                loop.startedAt, com.fishbot.record.FlowPrefs.dayStartHour(this)
+            )
         )
         // The loop owns the next runner; leaving this one in place would feed a finished runner for
         // ever and no round would ever start.

@@ -44,18 +44,16 @@ object FarmBook {
     private const val PREFS = "farm_book"
 
     /**
-     * The day the book is kept for, as a calendar date.
+     * The key this book is kept under: the mode, the account, and the day the app says it is.
      *
-     * [now] has to be wall clock. The caller passed `SystemClock.elapsedRealtime()` - time since boot -
-     * so this was never a calendar day: it rolled over every 24 hours of uptime, shifted by the
-     * timezone, and a reboot sent it backwards to a key that could already hold the day's ceiling.
+     * The day comes in as a string rather than a moment, because the app's day does not start at local midnight: the
+     * caller passes the key `TodaySource` is on, so the ceiling, the marks and the report name one day. Formatted
+     * here from a wall-clock moment it was a second calendar - with the hour set to 6, a farm started at 00:30 found a
+     * fresh ceiling under the new date while the app still called it the day before, and the same ceiling was spent
+     * again when the real day began at 06:00. That is a cap spent twice in one game day, on the loop it exists to
+     * bound.
      */
-    internal fun key(modeId: String, account: String, now: Long): String {
-        val day = try {
-            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
-        } catch (e: Throwable) {
-            ""
-        }
+    internal fun key(modeId: String, account: String, day: String): String {
         // The account, because the ceiling is one account's day and the mode id is shared by all of them:
         // the mode content is loaded per account and the ceiling was not, so a farm on account 2 was
         // refused with «خلصت السقف» after account 1 had spent it - and the only advice on that line raised
@@ -63,21 +61,19 @@ object FarmBook {
         return "$modeId|$account|$day"
     }
 
-    /** The key before the account was part of it: written by whichever account was active, and unusable. */
-    private fun legacyKey(modeId: String, now: Long): String {
-        val day = try {
-            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
-        } catch (e: Throwable) {
-            ""
-        }
-        return "$modeId|$day"
-    }
+    /**
+     * The key before the account was part of it: written by whichever account was active, and unusable.
+     *
+     * Its day is the same string the current key carries, so the removal targets the one entry a legacy build would
+     * have written for this day - and nothing already on his phone is lost by the shape change.
+     */
+    private fun legacyKey(modeId: String, day: String): String = "$modeId|$day"
 
     /** What this mode has already done today. Zero runs and no start when it has done nothing. */
-    fun read(context: Context, modeId: String, account: String, now: Long): Stored {
+    fun read(context: Context, modeId: String, account: String, day: String): Stored {
         if (modeId.isBlank()) return Stored(0, 0L)
         val raw = try {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(modeId, account, now), null)
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(modeId, account, day), null)
         } catch (e: Throwable) {
             null
         } ?: return Stored(0, 0L)
@@ -90,15 +86,15 @@ object FarmBook {
     }
 
     /** Writes the loop's own count back, so the next start of this mode inherits it. */
-    fun write(context: Context, modeId: String, account: String, stored: Stored, now: Long) {
+    fun write(context: Context, modeId: String, account: String, stored: Stored, day: String) {
         if (modeId.isBlank()) return
         try {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(key(modeId, account, now), "${stored.runs}|${stored.startedAt}")
+                .putString(key(modeId, account, day), "${stored.runs}|${stored.startedAt}")
                 // The key from before the account was part of it goes: it was written by whichever
                 // account was active, nothing in it says which, and leaving it would let a later read
                 // pick up a ceiling that belongs to no one.
-                .remove(legacyKey(modeId, now))
+                .remove(legacyKey(modeId, day))
                 .commit()
         } catch (e: Throwable) {
             // A store that cannot be written is the old behaviour, not a reason to stop the loop.
