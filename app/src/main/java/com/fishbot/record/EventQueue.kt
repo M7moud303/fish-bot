@@ -79,7 +79,17 @@ data class QueueScan(
      * incomplete sweep is not a decision - [queue] is what has been found so far, and the events it
      * has not reached are in none of these lists, least of all [missing].
      */
-    val complete: Boolean = true
+    val complete: Boolean = true,
+    /**
+     * Events with no entry picture at all: they can never be recognised, so they are never on the screen.
+     *
+     * They were put in [missing] beside the events that simply are not there this time, and the two are different
+     * facts: one will be back tomorrow, the other can never be recognised until he teaches its picture, and the
+     * sentence for it is an instruction, not a wait. It has its own list so the run can say the right one - and so
+     * a run whose only unplayable row is one of these stops saying «مفيش أحداث ظاهرة» about a row that is the whole
+     * reason nothing can be played.
+     */
+    val blind: List<String> = emptyList()
 ) {
     val nothingToTake: Boolean get() = queue.isEmpty()
 }
@@ -144,6 +154,7 @@ class EventQueue(
         val queue = ArrayList<QueueMember>()
         val missing = ArrayList<String>()
         val missingIds = ArrayList<String>()
+        val blind = ArrayList<String>()
         val benched = ArrayList<String>()
         val broken = ArrayList<QueueMember>()
         val cooling = ArrayList<String>()
@@ -161,10 +172,10 @@ class EventQueue(
             }
             val entry = member.entry
             if (entry == null) {
-                // An event with no identifying picture can never be recognised, so it is never
-                // offered - said out loud, not silently skipped.
-                missing.add(member.name)
-                missingIds.add(member.id)
+                // An event with no identifying picture can never be recognised, so it is never offered - and it is
+                // not "missing today": nothing about it changes tomorrow, and the fix is teaching its picture. Its
+                // own list, so the run can say which of the two it is looking at.
+                blind.add(member.name)
                 continue
             }
             // The moment comes with the duration: the half hour after a finish is measured from the finish, not
@@ -202,7 +213,7 @@ class EventQueue(
         // fresh install, where every stamp is zero, nothing he taught first jumps the queue.
         // Only what will run is sorted: missing, benched and cooling are reports, not a run order.
         val ordered = queue.sortedBy { it.lastRunAt }
-        return QueueScan(ordered, missing, missingIds, benched, broken, cooling, coolingIds, complete)
+        return QueueScan(ordered, missing, missingIds, benched, broken, cooling, coolingIds, complete, blind)
     }
 
     /** Records that this member was handed to the runner, so no later scan offers it again. */

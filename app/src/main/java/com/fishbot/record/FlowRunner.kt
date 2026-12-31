@@ -2567,6 +2567,11 @@ class FlowRunner(
             log("مقطوع في نصه: ${cutOff.joinToString(", ") { it.name }} — افتح اللعبة وكمّل الخطوة")
         }
         if (plainMissing.isNotEmpty()) log("مش موجود النهارده: ${plainMissing.joinToString(", ")}")
+        // The other fact, in its own words: a row with no entry picture is not off screen, it can never be
+        // recognised, and the fix is his to make.
+        if (scan.blind.isNotEmpty()) {
+            log("مفيش صورة بتعرّفه: ${scan.blind.joinToString(", ")} — علّم صورة البداية للصف ده")
+        }
         // Said once, with the names: the one fault whose whole fix is his, and the one that otherwise reads
         // as a game that does not have his event.
         if (unreadable.isNotEmpty()) {
@@ -2597,6 +2602,9 @@ class FlowRunner(
                 unreadable.isNotEmpty() -> "صور الأحداث مش بتتقرا — بدّلها"
                 sweepNear.isNotEmpty() -> "صور الدخول بقت قديمة — بدّلها"
                 scan.missing.isEmpty() && scan.cooling.isNotEmpty() -> "لسه متلعب من قريب — هستنى"
+                // Before the last branch: a row that can never be recognised is the reason nothing is playable, and
+                // «مفيش أحداث ظاهرة» sends him to look at a screen that is fine.
+                scan.blind.isNotEmpty() -> "حدث من غير صورة بداية — علّمه تاني"
                 else -> "مفيش أحداث ظاهرة — بستنى"
             }
             log("مفيش حاجة ألعبها دلوقتي — هعمل سكان تاني بعد ${idleRescanMs / 1000} ثانية")

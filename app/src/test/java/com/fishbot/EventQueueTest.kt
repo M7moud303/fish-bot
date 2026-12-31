@@ -69,7 +69,9 @@ class EventQueueTest {
         val queue = EventQueue(listOf(member("a", entry = null)))
         val scan = queue.scan(present = { true })
         assertTrue(scan.queue.isEmpty())
-        assertEquals(listOf("a"), scan.missing)
+        // Named, but as what it is: a row that can never be recognised, not one that is off screen today.
+        assertEquals(listOf("a"), scan.blind)
+        assertTrue("and not in the list that says it will be back", scan.missing.isEmpty())
     }
 
     @Test
@@ -198,7 +200,9 @@ class EventQueueTest {
         val scan = queue.scan(present = { m -> m.id == "a" })
         assertTrue("every member was answered", scan.complete)
         assertEquals(listOf("a"), scan.queue.map { it.id })
-        assertEquals("not there, and no picture to look for", listOf("b", "d"), scan.missing)
+        assertEquals("not there this time", listOf("b"), scan.missing)
+        // d has no picture at all, which is a different fact and its own list: nothing about it changes tomorrow.
+        assertEquals("no picture to look for", listOf("d"), scan.blind)
         assertEquals(listOf("c"), scan.benched)
     }
 
