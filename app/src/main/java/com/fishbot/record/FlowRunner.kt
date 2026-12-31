@@ -304,16 +304,25 @@ class FlowRunner(
      * in a chat notification, is a press on his account for no reason. Two seconds and the game's
      * own package, or the tree is not used at all.
      */
-    private fun treeUsable(maxAgeMs: Long = 2_000L): Boolean {
-        val tree = com.fishbot.capture.TreeSnapshot
-        if (tree.nodes.isEmpty() || tree.takenAtUp <= 0L) return false
+    private fun treeUsable(maxAgeMs: Long = 2_000L): Boolean =
+        treeUsable(com.fishbot.capture.TreeSnapshot.taken(), maxAgeMs)
+
+    /**
+     * The same question, asked of one tree the caller already holds.
+     *
+     * The freshness, the package and the nodes are three facts about one screen, and a caller that asks this and
+     * then reads the nodes takes them at two moments: a tree published between them handed the popup gate the game's
+     * freshness beside another app's nodes - the mismatch the Snap store exists to prevent, and the one its KDoc
+     * names. A caller with a tree in hand passes it here and uses that same tree for what it decides.
+     */
+    private fun treeUsable(tree: com.fishbot.capture.TreeSnapshot.Snap, maxAgeMs: Long = 2_000L): Boolean {
+        if (tree.nodes.isEmpty() || tree.atUp <= 0L) return false
         // The monotonic clock: a duration between two reads is not the wall clock, and a correction made
         // the age negative - a tree that never ages, so the press lands on the screen before the change.
-        if (android.os.SystemClock.elapsedRealtime() - tree.takenAtUp > maxAgeMs) return false
-        val game = runCatching { com.fishbot.record.AutoRecord.gamePackage(context) }.getOrDefault("")
+        if (android.os.SystemClock.elapsedRealtime() - tree.atUp > maxAgeMs) return false
         // An unknown package is not a refusal: a snapshot taken before the first window-state change
         // carries no package at all, and the rule this line replaced allowed it.
-        return tree.packageName.isEmpty() || AutoRecord.isTheGamePackage(context, tree.packageName)
+        return tree.pkg.isEmpty() || AutoRecord.isTheGamePackage(context, tree.pkg)
     }
 
     private fun targetsFor(label: String): List<TemplateMatcher.Target> {
@@ -2233,11 +2242,12 @@ class FlowRunner(
         /** The frame's own tap: the gate and the dispatch both live in onFrame, so it is handed in. */
         tap: (Float, Float) -> Boolean
     ): Boolean {
-        if (!treeUsable()) return false
-        // One read of the tree: the nodes and the clickable count below are two facts from one screen, and
-        // two accessors are two moments - a walk that landed between them would hand this gate one screen's
-        // nodes beside another's count, which is exactly the pair the confirm rule decides on.
+        // One read of the tree, taken before the freshness and the package are judged: they are facts about the
+        // same screen as the nodes and the clickable count below, and reading them from separate accessors let a
+        // tree published between the two hand this gate the game's freshness beside another app's nodes - the one
+        // state in which it can press «تم» on a screen that is not the game.
         val tree = com.fishbot.capture.TreeSnapshot.taken()
+        if (!treeUsable(tree)) return false
         val nodes = tree.nodes
         // The gate presses things he never taught, and it cannot tell a reward from a challenge: both
         // are a small «تم» in the same corner. So the dialog's own words are read before anything is
