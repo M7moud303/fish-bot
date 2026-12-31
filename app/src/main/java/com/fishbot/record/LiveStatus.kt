@@ -206,6 +206,21 @@ object LiveStatus {
             if (CaptureService.recordingChosenByUser) RUN_NO_PICTURES else RUN_NO_PICTURES_UNCHOSEN
         } else ""
 
+    /**
+     * The capture he paused himself, in the words of the page he opens to look at it.
+     *
+     * A paused capture had no surface on this page at all: the session is still running, so the badge
+     * stayed green and the card's word stayed the press that stops it, and the only thing the pause
+     * changed was that the numbers stopped moving. Home read as a live capture that had quietly
+     * stopped saving. The bubble says it in orange; this is the page he opens to look.
+     *
+     * It names the row that undoes it, because a sentence that leaves him in a state with no way out
+     * of it is half a sentence: «استئناف» in the bubble's panel resumes the same session instead of
+     * stopping it and asking the system for a new projection.
+     */
+    const val PAUSED_BY_HAND_LINE =
+        "● الالتقاط موقوف مؤقتًا — الصور مش بتتحفظ. رجّعه من «استئناف» في الفقاعة"
+
     /** Two short lines, or empty while nothing has been observed yet. */
     fun lines(): String {
         val parts = ArrayList<String>(4)
@@ -235,6 +250,9 @@ object LiveStatus {
         // nothing never reads as one that saved nothing by accident.
         val switchLine = runSwitchLine()
         if (switchLine.isNotEmpty()) parts.add(switchLine)
+        // Before the capture line, because it is the state the other lines are being read in: a
+        // paused capture reports the last frame it took, and that number is history, not news.
+        if (com.fishbot.capture.CaptureService.paused) parts.add(PAUSED_BY_HAND_LINE)
         if (captureLine.isNotEmpty()) parts.add(captureLine)
         if (dayLine.isNotEmpty()) parts.add(dayLine)
         if (accountLine.isNotEmpty()) parts.add(accountLine)

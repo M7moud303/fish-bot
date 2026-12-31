@@ -4852,14 +4852,13 @@ class HomeActivity : Activity(), PageHost {
         // and the guide calls it «زرار الإيقاف», while the screen said nothing of the sort - the state
         // was an edge colour and a dot, and he was left looking for a stop button. Whether capture is
         // live is already the edge colour, the pulsing dot and the counts; the word is the control's.
-        val live = when {
-            CaptureService.running -> "وقّف"
-            CaptureService.paused -> "متوقف مؤقت"
-            // At rest the card still says what a press on it does. It used to say nothing and leave the
-            // state to an edge colour and a dot, so the biggest control on the page read as a number
-            // and a row of counters - he asked what «الكارت دا» was, about the button he presses most.
-            else -> "شغّل"
-        }
+        // Two answers, not three. A paused capture is still a running one - pause() refuses to start
+        // otherwise, and only the teardown clears both - so the branch that used to stand between
+        // these two, naming the pause as a state, could never be drawn. The word stays the control's,
+        // which is the rule it was written under: a press on the card while paused stops the session,
+        // and that is what «وقّف» promises. The pause itself is said in the line under the counts,
+        // from LiveStatus, which is where every other state of the capture is said.
+        val live = if (CaptureService.running) "وقّف" else "شغّل"
         setIsland(live)
 
         // During a run the line under the counts is the run's own sentence, the same one the
