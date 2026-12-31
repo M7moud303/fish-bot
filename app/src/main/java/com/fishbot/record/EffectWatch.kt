@@ -40,6 +40,15 @@ object EffectWatch {
     const val SENTENCE_SAW = "آخر 3 دوسات مغيروش حاجة على الشاشة — الخطوة مش بتقول إن الدوسة المفروض تغيّر حاجة"
 
     /**
+     * What the row says when the last press the app made there was measured and changed nothing.
+     *
+     * Read from `press=nothing`, the floor's own judgement of the box under the finger, not from the effect words:
+     * a press that changed nothing writes no `effect=` line, so the sentence above could never reach the one run it
+     * was written for - a floor raised by a bad sample, every press reading as nothing.
+     */
+    const val SENTENCE_DEAD = "آخر دوسة مغيرتش حاجة على الشاشة"
+
+    /**
      * The sentence for an event, or null when its last [RUNS] watched presses did not all come to nothing.
      *
      * [eventIds] is every id that event's lines can carry - a row's path and play are two ids for one row.
@@ -81,6 +90,23 @@ object EffectWatch {
             val mine = words[id]
             mine != null && mine.size >= RUNS && mine.takeLast(RUNS).none { it }
         }
+    }
+
+    /**
+     * The events whose latest press line is `press=nothing`, in the ledger's order.
+     *
+     * A press that changed nothing is written as `press=nothing` and gets no `effect=` line, so [flagFor] - which
+     * reads the effect words - cannot see it at all. This reads the press lines, and only the newest one per event:
+     * a press that changed nothing earlier and landed now is a row that recovered.
+     */
+    fun deadLatest(lines: List<String>): List<String> {
+        val latest = LinkedHashMap<String, Boolean>()
+        for (line in lines) {
+            val event = field(line, "event=") ?: continue
+            val press = field(line, "press=") ?: continue
+            latest[event] = press == "nothing"
+        }
+        return latest.filterValues { it }.keys.toList()
     }
 
     /**

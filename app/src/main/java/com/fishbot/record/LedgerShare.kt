@@ -413,6 +413,11 @@ object LedgerShare {
         // unchanged or unchecked - and until now nothing read them, so a day of steps nobody could check and
         // a day of steps whose presses were all seen to work read the same in the file he sends.
         head.appendLine(effectHealth(todayLines))
+        // The presses that were measured and changed nothing. They write `press=nothing` and no `effect=` line, so
+        // every line above this one is blind to them: the run he is chasing - a floor raised by a bad sample, every
+        // press reading as nothing - filed itself under `unchecked ... ended`, which means "we did not measure this
+        // press", when the app measured it and that measurement is what stopped the run.
+        deadTaps(todayLines).takeIf { it.isNotEmpty() }?.let { head.appendLine(it) }
         // The same reading as the row's sentence, said once for the whole day: which events' last three
         // watched presses did nothing. A flag for him to look at, never a decision.
         // Skipped when the rows could not be read: with no rows to name, a flagged id would be reported as
@@ -1107,6 +1112,31 @@ object LedgerShare {
             " · unchecked " + count("unchecked") + saw + whys + tail
     }
 
+    /**
+     * The presses that changed nothing, counted beside the effect line.
+     *
+     * A press that changed nothing writes `press=nothing` - every time, not only at the abort - and no `effect=`
+     * line, so the head, which summarises from `event=done` presses, the seams and the effect lines, said nothing
+     * about it at all. A bad-floor run therefore read as a timing accident: `unchecked N` with `overlapped` and
+     * `ended` under it, both of which mean the app never measured the press.
+     *
+     * The base is the judged presses - the population [effectHealth] counts - and never smaller than the count it is
+     * a base for: a nothing line whose press got no effect verdict was still a press that was judged.
+     *
+     * The noise value is the largest the nothing lines carried, because the highest bar is the one that swallowed
+     * them. `fix` when any of them carried no `noise=` at all: since fcea88e2 an absent `noise=` means the floor was
+     * never measured, and a bar nobody measured is the defect itself, not a number to average.
+     */
+    fun deadTaps(lines: List<String>): String {
+        val nothing = lines.filter { field(it, "press=") == "nothing" && field(it, "event=") != null }
+        if (nothing.isEmpty()) return ""
+        val judged = lines.count { field(it, "effect=") != null && field(it, "step=") != null }
+        val base = maxOf(judged, nothing.size)
+        val noises = nothing.map { field(it, "noise=")?.toIntOrNull() }
+        val noise = if (noises.any { it == null }) "fix" else noises.filterNotNull().max().toString()
+        return "dead-taps " + nothing.size + " of " + base + " judged presses · noise " + noise
+    }
+
     /** Which events' last three watched presses came to nothing: «flags —» when none, never a zero. */
     /**
      * The header line that counts the rows, or says they could not be read.
@@ -1177,7 +1207,24 @@ object LedgerShare {
                 else -> {}
             }
         }
-        val named = broken.distinct().size + saw.distinct().size
+        // The press the floor judged and found nothing. A `press=nothing` line carries no `effect=` word, so the two
+        // flags above cannot see it however many of them there are: the run whose every press changed nothing was the
+        // one run this line stayed silent about. Read on the latest press line only - a row that pressed nothing
+        // earlier and lands now has recovered, and flagging it sends him after a fault that is gone.
+        val deadIds = EffectWatch.deadLatest(lines).toSet()
+        val dead = ArrayList<String>()
+        for (row in rows) {
+            val ids = listOf("rowpath:" + row.id, "rowplay:" + row.id)
+            if (ids.none { it in deadIds }) continue
+            if (row.name in broken || row.name in saw) continue
+            dead.add(row.name)
+        }
+        for (id in deadIds) {
+            if (id in covered) continue
+            if ("صف اتشال" in broken || "صف اتشال" in saw || "صف اتشال" in dead) continue
+            dead.add("صف اتشال")
+        }
+        val named = broken.distinct().size + saw.distinct().size + dead.distinct().size
         if (named == 0) return "flags —"
         val parts = ArrayList<String>()
         if (broken.isNotEmpty()) {
@@ -1185,6 +1232,9 @@ object LedgerShare {
         }
         if (saw.isNotEmpty()) {
             parts.add(EffectWatch.SENTENCE_SAW + ": " + saw.distinct().joinToString(", "))
+        }
+        if (dead.isNotEmpty()) {
+            parts.add(EffectWatch.SENTENCE_DEAD + ": " + dead.distinct().joinToString(", "))
         }
         return "flags " + named + " · " + parts.joinToString(" · ")
     }
