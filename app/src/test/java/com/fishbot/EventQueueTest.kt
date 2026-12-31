@@ -260,6 +260,28 @@ class EventQueueTest {
     }
 
     @Test
+    fun theLineHeReadsCountsFromTheFinishToo() {
+        // The queue holds from the finish, and the sentence that says how long is left has to be measured from the
+        // same moment: a twenty-five minute run that finished a minute ago is held for twenty-nine more minutes, and
+        // counting from the start said four.
+        val now = 1_000_000L
+        val startedAt = now - 25 * 60_000L
+        val finishedAt = now - 60_000L
+        val left = com.fishbot.record.holdLeftMs(
+            finishedAt = finishedAt,
+            playedAt = startedAt,
+            now = now,
+            cooldownMs = com.fishbot.record.HoldPolicy.AFTER_DONE_MS
+        )
+        assertEquals(29 * 60_000L, left)
+        // And with no finish recorded it falls back to the start, which is the net rather than a case.
+        assertEquals(
+            5 * 60_000L,
+            com.fishbot.record.holdLeftMs(0L, startedAt, now, com.fishbot.record.HoldPolicy.AFTER_DONE_MS)
+        )
+    }
+
+    @Test
     fun withoutAPerMemberHoldNothingChanges() {
         // Every call site that has no answer to give keeps the behaviour it had: one hold for all.
         val now = 1_000_000L

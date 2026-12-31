@@ -50,6 +50,21 @@ import java.util.ArrayDeque
  * Twice the settle is the floor, for a phone whose gaps are short enough that three of them are no time at all.
  * Pure, so the arithmetic can be asserted without a run.
  */
+/**
+ * How long the soonest cooling event still has to wait, on the same basis the queue uses.
+ *
+ * The queue measures a hold from the finish ([HoldPolicy.held]), and this line used to measure it from the start of
+ * the run: a twenty-five minute run that finished a minute ago was held for twenty-nine more minutes while the line
+ * he reads said four. One basis, so the sentence and the behaviour cannot disagree. The fallback to [playedAt] is a
+ * net, not a case - everything in the cooling list has finished.
+ *
+ * Pure, so the arithmetic can be asserted without a run.
+ */
+internal fun holdLeftMs(finishedAt: Long, playedAt: Long, now: Long, cooldownMs: Long): Long {
+    val since = if (finishedAt > 0L) finishedAt else playedAt
+    return (since + cooldownMs - now).coerceAtLeast(0L)
+}
+
 internal fun selectionCeiling(medianGapMs: Long): Long = maxOf(
     MatchThreshold.EFFECT_SETTLE_MS * 2,
     (TimeoutBlame.MIN_LOOKS + 1).toLong() * medianGapMs.coerceAtLeast(0L)
@@ -2495,14 +2510,22 @@ class FlowRunner(
             log("وقفان لحد ما خطوة ترجع: ${scan.broken.joinToString(", ") { "${it.name} (${it.broken})" }}")
         }
         if (scan.cooling.isNotEmpty()) {
-            // The hold is counted from when each event was played, so the rule is 30 minutes but the
-            // wait rarely is: a scan that came 28 minutes into a hold used to say «هستنى 30 دقيقة» and
-            // leave him expecting half an hour for two minutes of waiting. The line now says when the
-            // soonest of them frees up, which is the moment this run will offer it again.
+            // The hold is counted from the finish, which is the basis the queue uses ([HoldPolicy.held]), so the
+            // rule is 30 minutes but the wait rarely is: a scan that came 28 minutes into a hold used to say
+            // «هستنى 30 دقيقة» and leave him expecting half an hour for two minutes of waiting. The line now says
+            // when the soonest of them frees up, which is the moment this run will offer it again - and it says it
+            // from the same moment the queue does, or a long run would be held for twenty-nine more minutes while
+            // the line said four.
             val left = flow.events
                 .filter { it.id in scan.coolingIds }
-                .mapNotNull { event -> state.playedAt(event.id).takeIf { it > 0L } }
-                .map { played -> (played + COOLDOWN_MS - now).coerceAtLeast(0L) }
+                .map { event ->
+                    holdLeftMs(
+                        finishedAt = state.finishedAt(event.id),
+                        playedAt = state.playedAt(event.id),
+                        now = now,
+                        cooldownMs = COOLDOWN_MS
+                    )
+                }
                 .minOrNull()
             val rest = left?.let { " — أرجع لهم بعد ${waitWords(it)}" } ?: ""
             log("لسه متلعب من قريب: ${scan.cooling.joinToString(", ")}$rest")
