@@ -4712,7 +4712,9 @@ class HomeActivity : Activity(), PageHost {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-            background = surface()
+            // No material of its own: the row stands inside the events box, which is the one card, and a surface on
+            // each row made a stack of five smaller cards inside it. The 8dp gaps between rows are what separates
+            // them, and his rule on this page is that there are no lines anywhere.
             setPadding(dp(16), dp(8), dp(16), dp(8))
             isClickable = true
             // Tapping a row opens the event's own page - the one he asked for and did not get:
