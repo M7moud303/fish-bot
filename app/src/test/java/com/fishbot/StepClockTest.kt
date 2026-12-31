@@ -19,11 +19,37 @@ class StepClockTest {
         val reached = 2_000L
         val started = StepClock.startsAt(reached, lastTap, 4_000)
         assertEquals(5_000L, started)
-        // Twelve seconds from the previous tap is eight seconds of this step's own clock: not out.
-        assertFalse(StepClock.expired(13_000L, started, 12_000L))
-        // Sixteen seconds from the previous tap is the full twelve: out, exactly there and not before.
-        assertFalse(StepClock.expired(16_999L, started, 12_000L))
-        assertTrue(StepClock.expired(17_000L, started, 12_000L))
+        // The clock starts after the pause, so the miss it saw during the pause is not against the step.
+        assertFalse(StepClock.expired(5_000L, started, 12_000L))
+        // The budget runs out twelve seconds after the tap that started the pause, not twelve after the clock did:
+        // the pause is already inside the timeout the teach stored (waited + 8s), and granting it again held the
+        // run for sixteen seconds from the previous tap while every line said twelve.
+        val deadline = StepClock.deadlineOf(started, lastTap, 4_000, 12_000L)
+        assertEquals(13_000L, deadline)
+        assertFalse(StepClock.expiredAt(12_999L, deadline))
+        assertTrue(StepClock.expiredAt(13_000L, deadline))
+    }
+
+    @Test
+    fun thePauseIsInsideTheBudgetAndNotAddedToIt() {
+        // The case that showed the double count: taught with a 6s pause, so timeoutFor stores 14000. The step must be
+        // out at 15000 from the previous tap - 1000 + 14000 - and not at 21000, which is what waiting the pause and
+        // then granting the whole budget gave.
+        val lastTap = 1_000L
+        val started = StepClock.startsAt(2_000L, lastTap, 6_000)
+        assertEquals(7_000L, started)
+        val budget = 14_000L
+        val deadline = StepClock.deadlineOf(started, lastTap, 6_000, budget)
+        assertTrue(StepClock.expiredAt(15_000L, deadline))
+        assertFalse(StepClock.expiredAt(14_999L, deadline))
+        // And a step reached long after the last tap has already waited its pause: its budget starts now.
+        val late = StepClock.startsAt(61_000L, lastTap, 6_000)
+        assertEquals(61_000L, late)
+        assertEquals(75_000L, StepClock.deadlineOf(late, lastTap, 6_000, budget))
+        // A step with no pause, and a clock that never started, are unchanged.
+        assertEquals(2_000L + 14_000L, StepClock.deadlineOf(2_000L, 1_000L, 0, budget))
+        assertEquals(0L, StepClock.deadlineOf(0L, 1_000L, 6_000, budget))
+        assertFalse(StepClock.expiredAt(1_000_000L, 0L))
     }
 
     @Test

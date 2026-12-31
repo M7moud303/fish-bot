@@ -4148,7 +4148,9 @@ class FlowRunner(
                         // taught number, a step taught 15s and learned to 22.5s was told the bot gave
                         // up on itself five seconds before it would have pressed - a run stopped
                         // mid-event, blamed on the bot, for something it had budget for.
-                        val deadline = if (stepStartedAt > 0L) stepStartedAt + budgetOf(step) else 0L
+                        // From the tap that started the pause, not from the clock's start: the pause is part of the
+                        // budget the teach stored, and waiting it and then granting the whole timeout counted it twice.
+                        val deadline = StepClock.deadlineOf(stepStartedAt, lastTapAt, step.waitedMs, budgetOf(step))
                         if (deadline > 0L && freeAt > deadline) {
                             abort(StopWhy.PACED_OUT)
                             return
@@ -4516,7 +4518,7 @@ class FlowRunner(
         // without two agreeing looks first.
         lastSeen = null
         marginalLooks = 0
-        if (StepClock.expired(nowMs, stepStartedAt, budgetOf(step))) {
+        if (StepClock.expiredAt(nowMs, StepClock.deadlineOf(stepStartedAt, lastTapAt, step.waitedMs, budgetOf(step)))) {
             // Before blaming the step: did it even get a fair look? Fewer looks than a step needs, or a
             // median gap between frames that the app cannot work with, means the phone was not keeping up -
             // and STEP_TIMEOUT would bench a row that was working and send him to re-teach a step that is

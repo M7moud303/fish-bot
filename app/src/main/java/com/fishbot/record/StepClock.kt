@@ -48,4 +48,29 @@ object StepClock {
         if (startedAt <= 0L) return false
         return elapsed(now, startedAt) >= timeoutMs
     }
+
+    /**
+     * The moment this step's budget runs out.
+     *
+     * The teach stores `waitedMs + 8s` as the step's timeout, so the pause is already inside the budget - and
+     * [startsAt] also waits that pause before the clock starts. Granting the whole timeout after the pause counted
+     * the pause twice: a step taught with a 6s pause held the run for 20s from the previous tap (6s of waiting plus
+     * a 14s budget) while its own doc, the row's caption and the ledger's waited= all said 14, and a 52s pause
+     * reached 112s - past the minute the store's own ceiling promises.
+     *
+     * So the deadline is measured from the tap that started the pause. It is measured from the clock's own start
+     * only when there was no pause left to wait, which is a step reached long after the last tap: it has already
+     * waited.
+     */
+    fun deadlineOf(startedAt: Long, lastTapAt: Long, waitedMs: Int, timeoutMs: Long): Long {
+        if (startedAt <= 0L) return 0L
+        // The pause was still ahead when the step was reached exactly when the clock starts at its end. A step reached
+        // after it has already waited, so its budget starts at the clock's own start.
+        val waited = waitedMs > 0 && lastTapAt > 0L && startedAt == lastTapAt + waitedMs
+        val from = if (waited) lastTapAt else startedAt
+        return from + timeoutMs
+    }
+
+    /** True once the budget [deadlineOf] named has run out. Zero is a clock that never started. */
+    fun expiredAt(now: Long, deadline: Long): Boolean = deadline > 0L && now >= deadline
 }
