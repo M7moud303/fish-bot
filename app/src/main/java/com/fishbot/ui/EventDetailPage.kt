@@ -150,9 +150,8 @@ class EventDetailPage(
         // sheet drawn inside the game is stopped by a picture he taught, or by nothing. It is one sentence and it sits
         // under the steps, not over them: a banner he learns to skip is worse than no line. Only when something is
         // taught - a row with nothing taught reads this page exactly as it did.
-        if (row.path.isNotEmpty() || row.play.isNotEmpty()) {
-            column.addView(guidance("الصور اللي بتعلّمها هي اللي بتمنع الشراء — علّم زرار الشراء وأي حاجة بتصرف"))
-        }
+        val buyGuard = com.fishbot.record.TeachWords.buyGuardLine(row.path.isNotEmpty() || row.play.isNotEmpty())
+        if (buyGuard.isNotEmpty()) column.addView(guidance(buyGuard))
 
         // The door to this row's run steps.
         //

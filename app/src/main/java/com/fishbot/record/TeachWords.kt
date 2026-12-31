@@ -15,6 +15,18 @@ package com.fishbot.record
  */
 object TeachWords {
 
+    /**
+     * What stops a purchase here, in one sentence, or nothing when nothing is taught.
+     *
+     * On this game the only automatic defence is one bundled image: the text layer reads node.text on screens drawn
+     * with no nodes and no words, and the "did the screen change after the press" check runs only after a press. So
+     * the pictures he teaches are the protection, and nothing said so. It is shown only once something is taught -
+     * a sentence about taught pictures on a phone that has none is confusing in the one moment he is learning the
+     * app - which is the condition this function exists to pin.
+     */
+    fun buyGuardLine(hasTaught: Boolean): String =
+        if (hasTaught) "الصور اللي بتعلّمها هي اللي بتمنع الشراء — علّم زرار الشراء وأي حاجة بتصرف" else ""
+
     /** Where the stop lives, in his words. */
     fun place(hasBubble: Boolean): String = if (hasBubble) "الفقاعة" else "إشعار 303"
 

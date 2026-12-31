@@ -41,6 +41,16 @@ class TeachWordsTest {
     }
 
     @Test
+    fun theBuyGuardLineIsSaidOnlyWhenSomethingIsTaught() {
+        // A phone with nothing taught must not carry a sentence about the pictures he taught: it would land in the one
+        // moment he is learning the app. With something taught the sentence is there, in his words.
+        assertEquals("", TeachWords.buyGuardLine(hasTaught = false))
+        val said = TeachWords.buyGuardLine(hasTaught = true)
+        assertTrue(said, said.contains("بتمنع الشراء"))
+        assertTrue(said, said.contains("علّم زرار الشراء"))
+    }
+
+    @Test
     fun theStopPhraseTakesItsWordAndItsPlaceFromTheSameAnswer() {
         val onBubble = TeachWords.stopPhrase(hasBubble = true, bubbleStop = bubbleStop, noticeAction = noticeAction)
         assertEquals("«" + bubbleStop + "» من الفقاعة", onBubble)
