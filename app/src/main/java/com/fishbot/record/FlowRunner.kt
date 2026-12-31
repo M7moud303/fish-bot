@@ -3573,10 +3573,20 @@ class FlowRunner(
             // And only a frame close enough to the press to be its answer. The settle asked whether
             // enough time had passed and never how much: on a phone at one frame a second the first
             // frame after the settle is a second away, and a list redrawn for anything at all in that
-            // second reads as the row still being there - a stop that blames the event. Past twice the
-            // settle the honest reading is "cannot tell", so the check is dropped and the run goes on.
-            if (nowMs - selectionArmedAt > MatchThreshold.EFFECT_SETTLE_MS * 2) {
-                log("مش هحكم على اختيار الصف — الفريم بعد ${nowMs - selectionArmedAt}ms")
+            // second reads as the row still being there - a stop that blames the event. Past the ceiling the
+            // honest reading is "cannot tell", so the check is dropped and the run goes on.
+            //
+            // The ceiling is in time and the phone's answer is in frames, so it cannot be a fixed number: 600ms
+            // fired before his phone's first frame arrived at all - a second after the press - and the check was
+            // dropped in silence every time, so the run walked on to the next step's picture on a screen that never
+            // changed and charged that step for what happened before it. Twice the settle, or two of this phone's
+            // own frame gaps, whichever is later.
+            val judgeCeiling = maxOf(
+                MatchThreshold.EFFECT_SETTLE_MS * 2,
+                2L * medianGapMs().coerceAtLeast(0L)
+            )
+            if (nowMs - selectionArmedAt > judgeCeiling) {
+                log("مش هحكم على اختيار الصف — الفريم بعد ${nowMs - selectionArmedAt}ms (السقف $judgeCeiling)")
                 awaitingSelection = false
                 selectionArmedAt = 0L
                 selectionFrames = 0
