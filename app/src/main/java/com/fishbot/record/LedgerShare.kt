@@ -31,6 +31,17 @@ object LedgerShare {
     private const val HEADER_KEEP = 4_000
 
     /**
+     * What the header and the events section say when the rows could not be read.
+     *
+     * Reading the rows is the one thing in this report that can fail, and it used to fall back to an empty list:
+     * the file he sends when something is wrong printed «rows 0 · done 0 · partial 0 · benched 0» and drew the
+     * events heading with nothing under it. A report that says he has no rows when he has twelve, in the one place
+     * the problem was meant to show, is worse than a report with a hole in it - so the hole is named, and no number
+     * is invented for it.
+     */
+    private const val ROWS_UNREAD = "rows — القراءة فشلت"
+
+    /**
      * How much of each of the two reason logs travels with the report.
      *
      * The ledger says what was attempted; these two say why anything stopped. log.txt carries the stop
@@ -105,7 +116,12 @@ object LedgerShare {
         val accountId = runCatching { com.fishbot.store.AccountStore.active(context) }.getOrDefault("")
         head.appendLine("account " + accountLabel + (if (accountId.isBlank()) "" else " · " + accountId))
 
-        val rows = runCatching { com.fishbot.store.EventRows.list(context) }.getOrDefault(emptyList())
+        // The Result, not its default: a read that failed is not an account with no rows, and the two printed the
+        // same before this.
+        val rowsRead = runCatching { com.fishbot.store.EventRows.list(context) }
+        val rowsOrNull = rowsRead.getOrNull()
+        val rows = rowsOrNull ?: emptyList()
+        val rowsFailed = rowsOrNull == null
         val now = System.currentTimeMillis()
         var done = 0
         var partial = 0
@@ -132,6 +148,9 @@ object LedgerShare {
         val state = FlowState(context)
         val events = StringBuilder()
         events.appendLine("rows for " + accountLabel)
+        // The same sentence as the header, where the rows would have been listed: a heading with nothing under it
+        // reads as "no rows", and this file must not say that when it does not know.
+        if (rowsFailed) events.appendLine(ROWS_UNREAD)
         for (row in rows) {
             val status = state.status(row.id)
             if (status == FlowState.DONE) done++
@@ -249,10 +268,11 @@ object LedgerShare {
         val perAccount = groups.joinToString(", ") { (acct, lines) ->
             (if (acct.isBlank()) "بدون حساب" else acct) + " " + lines.size
         }
-        head.appendLine("rows " + rows.size + " · done " + done + " · partial " + partial + " · benched " + benched +
-            " · review " + review + " · ledger lines " + todayLines.size + " today" +
-            (if (perAccount.isBlank()) "" else ", " + perAccount) + " · " +
-            earlierLines.size + " earlier")
+        // The ledger half of this line is counted from the file and stays true whatever the rows did; the row half
+        // is printed only when the rows were actually read.
+        val ledgerCounts = " · ledger lines " + todayLines.size + " today" +
+            (if (perAccount.isBlank()) "" else ", " + perAccount) + " · " + earlierLines.size + " earlier"
+        head.appendLine(rowsLine(rowsOrNull, done, partial, benched, review, ledgerCounts))
         // The counts here are rows, not runs: `runs` above is incremented inside the per-row loop, and
         // `finished` only when that row's last run got through every step. A farm of thirty rounds on one
         // row read «runs 1 · finished 1», and a row that finished four times and failed the fifth read
@@ -260,11 +280,16 @@ object LedgerShare {
         // the word runs.
         // The three add up to the runs: finished + stopped + unconfirmed = runs, and a run that is none of
         // them would be a run this file has no word for.
-        head.appendLine(
-            "rows run today " + runs + " · rows finished " + finished + " · rows stopped " +
-                (runs - finished - skipped - unconfirmed - noPress) + " · skipped " + skipped +
-                " · unconfirmed " + unconfirmed + " · no press " + noPress
-        )
+        // Not printed when the rows could not be read: every number in it is counted inside the per-row loop, so
+        // all of them would be zero - a day with no runs, in a day the rows were never seen. The line above says
+        // why the numbers are missing.
+        if (!rowsFailed) {
+            head.appendLine(
+                "rows run today " + runs + " · rows finished " + finished + " · rows stopped " +
+                    (runs - finished - skipped - unconfirmed - noPress) + " · skipped " + skipped +
+                    " · unconfirmed " + unconfirmed + " · no press " + noPress
+            )
+        }
         // Which build the day's attempts ran on, and how many lines under each. A day with an install in
         // the middle of it used to read as one build - the header's own version, read when he taps share -
         // so every finding of the form «did the new build make it worse» was attributed to whichever
@@ -370,7 +395,10 @@ object LedgerShare {
         head.appendLine(effectHealth(todayLines))
         // The same reading as the row's sentence, said once for the whole day: which events' last three
         // watched presses did nothing. A flag for him to look at, never a decision.
-        head.appendLine(effectFlags(todayLines, rows))
+        // Skipped when the rows could not be read: with no rows to name, a flagged id would be reported as
+        // «صف اتشال» - a row deleted after the ledger wrote it - and no flags at all would read as «flags —». Both
+        // are claims about rows this file never saw.
+        if (!rowsFailed) head.appendLine(effectFlags(todayLines, rows))
         head.appendLine(captureHealth(todayLines))
         // The pairs of prints, counted - a measurement of its own, kept away from the effect line above it
         // because they answer different questions and a reader would take one as corroborating the other.
@@ -1039,6 +1067,26 @@ object LedgerShare {
     }
 
     /** Which events' last three watched presses came to nothing: «flags —» when none, never a zero. */
+    /**
+     * The header line that counts the rows, or says they could not be read.
+     *
+     * [rows] is null when the read failed. Pure, so the failed case is pinned by a test that needs no phone: these
+     * numbers are what a reader takes as "what is on the phone", and a zero there is a claim about his rows.
+     */
+    fun rowsLine(
+        rows: List<com.fishbot.store.EventRow>?,
+        done: Int,
+        partial: Int,
+        benched: Int,
+        review: Int,
+        ledgerCounts: String = ""
+    ): String = (if (rows == null) {
+        ROWS_UNREAD
+    } else {
+        "rows " + rows.size + " · done " + done + " · partial " + partial + " · benched " + benched +
+            " · review " + review
+    }) + ledgerCounts
+
     fun effectFlags(
         lines: List<String>,
         rows: List<com.fishbot.store.EventRow> = emptyList()
