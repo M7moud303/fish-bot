@@ -1,6 +1,7 @@
 package com.fishbot.ui
 
 import android.content.Context
+import com.fishbot.R
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
@@ -52,6 +53,21 @@ class EventDetailPage(
     /** Called after a step was dropped, so the page is rebuilt from the row as it is now. */
     private val onChanged: () -> Unit = {}
 ) {
+
+    /**
+     * The stop control his phone actually has: the bubble when it is on the screen, the notification's action
+     * when it is not.
+     *
+     * Five sentences on this page built the phrase by hand and every one of them said «من الفقاعة» - on a fresh
+     * install, where the bubble's switch is off and the notification is the only control there is, he went looking
+     * for a row that was not on the screen. The same expression BrowsePage uses, from the same two answers.
+     */
+    private val stopPhrase: String
+        get() = com.fishbot.record.TeachWords.stopPhrase(
+            com.fishbot.capture.BubbleControl.onScreen(activity),
+            activity.getString(R.string.bubble_stop),
+            activity.getString(R.string.notice_stop_action)
+        )
 
     private val d = activity.resources.displayMetrics.density
 
@@ -320,14 +336,14 @@ class EventDetailPage(
             com.fishbot.record.TeachStartVerdict.Verdict.STARTED ->
                 say("روح للعبة ودوس على الزرار مرة واحدة — أول مرة ممكن النظام يسأل عن إذن التصوير")
             com.fishbot.record.TeachStartVerdict.Verdict.RUNNING ->
-                Say.refuse(activity, "فيه تعليم شغال بالفعل — اقفله من الفقاعة الأول")
+                Say.refuse(activity, "فيه تعليم شغال بالفعل — $stopPhrase الأول")
             // A run is playing: nothing started, and the remedy is the run, not the phone. The press also
             // costs him that run - a live run pauses when the game leaves the front and stops three
             // minutes later - so the line says what to stop and where.
             com.fishbot.record.TeachStartVerdict.Verdict.RUN_LIVE ->
                 Say.refuse(
                     activity,
-                    "فيه تشغيل شغال دلوقتي — اقفله من الفقاعة الأول وبعدين بدّل الصورة"
+                    "فيه تشغيل شغال دلوقتي — $stopPhrase الأول وبعدين بدّل الصورة"
                 )
             com.fishbot.record.TeachStartVerdict.Verdict.WAITING_FOR_CONSENT ->
                 Say.show(activity, "وافق على إذن الالتقاط والتسجيل يبدأ")
@@ -374,15 +390,15 @@ class EventDetailPage(
             com.fishbot.record.TeachStartVerdict.Verdict.STARTED -> {
                 // And how it ends, in the words the row page uses: a teach with no way out is a
                 // session he sits in until it times out.
-                say("افتح الحدث ودوس اللي بتحبه، وبعدين اقفل التسجيل من الفقاعة")
+                say("افتح الحدث ودوس اللي بتحبه، وبعدين اقفل التسجيل بـ$stopPhrase")
                 activity.closePageOverHome(com.fishbot.ui.HomeActivity.EVENT_DETAIL_TAG)
             }
             com.fishbot.record.TeachStartVerdict.Verdict.RUNNING ->
-                Say.refuse(activity, "فيه تعليم شغال بالفعل — اقفله من الفقاعة الأول")
+                Say.refuse(activity, "فيه تعليم شغال بالفعل — $stopPhrase الأول")
             com.fishbot.record.TeachStartVerdict.Verdict.RUN_LIVE ->
                 Say.refuse(
                     activity,
-                    "فيه تشغيل شغال دلوقتي — اقفله من الفقاعة الأول وبعدين علّم"
+                    "فيه تشغيل شغال دلوقتي — $stopPhrase الأول وبعدين علّم"
                 )
             // The bounce already carries the consent request, and opening anything here is what put
             // the settings screen over that dialog.
