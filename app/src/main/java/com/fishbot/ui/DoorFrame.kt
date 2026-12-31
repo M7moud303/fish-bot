@@ -120,7 +120,17 @@ class DoorFrame(context: Context, private val onClose: () -> Unit) : FrameLayout
                 val travel = closeDirection() * translationX
                 val elapsed = (System.currentTimeMillis() - downAt).coerceAtLeast(1)
                 val speed = travel / elapsed * 1000f
-                if (travel > width * CLOSE_FRACTION || speed > minFling) slideOut() else settleBack()
+                // A cancelled gesture is not a completed one, which is the rule the window swipe
+                // already follows (WindowSwipeBack: it closes on ACTION_UP and settles back on a
+                // CANCEL). This door read the two the same, so a touch the system took away past the
+                // threshold shut the page as if he had finished the swipe - and a page closing also
+                // stops the teach it started, so a cancelled drag could end a teach.
+                val completed = ev.actionMasked == MotionEvent.ACTION_UP
+                if (completed && (travel > width * CLOSE_FRACTION || speed > minFling)) {
+                    slideOut()
+                } else {
+                    settleBack()
+                }
             }
         }
         return true
