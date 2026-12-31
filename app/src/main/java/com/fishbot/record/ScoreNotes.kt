@@ -33,7 +33,21 @@ object ScoreNotes {
      * Records one match. Returns true when the step was just marked fragile, which is worth saying
      * out loud. The first sighting only stores the score.
      */
-    fun note(context: Context, eventId: String, stepId: String, score: Double): Boolean {
+    fun note(
+        context: Context,
+        eventId: String,
+        stepId: String,
+        score: Double,
+        /**
+         * True when this score came from a run whose events the sweep found.
+         *
+         * The bar the note judges against has to be the bar the run judged at, and since the entry
+         * exemption only holds for a run with no sweep behind it, that fact has to travel with the
+         * score. Defaults to false - the shape every caller had before - because a run that names its
+         * event is the case the exemption protects.
+         */
+        swept: Boolean = false
+    ): Boolean {
         val target = locate(context, eventId) ?: return false
         var demoted = false
         // Read, change and write as one step: the row file also holds the steps and the stats, and
@@ -62,8 +76,12 @@ object ScoreNotes {
                     val sharedBar = StepLibrary.resolve(context, ref)?.threshold
                         ?: step.optDouble("threshold", MatchThreshold.STEP)
                     val configuredShared = MatchThreshold.taught(sharedBar)
-                    val bar = if (target.side == "path" && i == entryAt) configuredShared
-                    else AdaptiveThreshold.effective(configuredShared, EventRows.recordFrom(step))
+                    val bar = AdaptiveThreshold.barFor(
+                        configuredShared,
+                        EventRows.recordFrom(step),
+                        isPathEntry = target.side == "path" && i == entryAt,
+                        recognisedBySweep = swept
+                    )
                     demoted = StepLibrary.noteScore(context, ref, score, bar)
                     return@updateJsonAtomicIfChanged false
                 }
@@ -79,7 +97,8 @@ object ScoreNotes {
                 val threshold = AdaptiveThreshold.barFor(
                     configured,
                     EventRows.recordFrom(step),
-                    isEntryStep = target.side == "path" && i == entryAt
+                    isPathEntry = target.side == "path" && i == entryAt,
+                    recognisedBySweep = swept
                 )
                 val fragileNow = step.optBoolean("fragile", false)
                 val after = Fragility.after(

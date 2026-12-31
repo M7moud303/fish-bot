@@ -106,6 +106,16 @@ class FlowRunner(
      * scanning for whatever else is on the screen.
      */
     private val stopWhenQueueEmpty: Boolean = false,
+    /**
+     * True when the events this run plays were found by the discovery sweep.
+     *
+     * Set by the caller, not inferred here: it decides whether the path's first step may learn, and a
+     * guess from the other flags would be a second rule beside the one the sweep already applies. A
+     * swept run's entry picture has already been matched at MatchThreshold.STEP to queue the event, so
+     * the play-phase match is a re-check; a run started by name, by a mode, or from a row's own play
+     * path has no sweep behind it, and there the entry picture at its bar is the only recogniser.
+     */
+    private val recognisedBySweep: Boolean = false,
     /** Told the score of every match, so a step that weakens can be marked fragile. */
     private val onStepScore: ((eventId: String, stepId: String, score: Double) -> Unit)? = null,
     /**
@@ -3626,8 +3636,9 @@ class FlowRunner(
                 AdaptiveThreshold.barFor(
                     step.threshold,
                     recordFor(event, step),
-                    isEntryStep = stepIndex == EntryAbsence.entryIndex(event.entry, event.steps) &&
-                        rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH
+                    isPathEntry = stepIndex == EntryAbsence.entryIndex(event.entry, event.steps) &&
+                        rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH,
+                    recognisedBySweep = recognisedBySweep
                 ),
                 StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step))
             log("خطوة من غير صورة: ${step.id} — بعديها")
@@ -3698,15 +3709,20 @@ class FlowRunner(
         expectedScaleForLook =
             if (step.frameWidth > 0) screen.width.toFloat() / step.frameWidth else 0f
         // What this step is judged at: its own configured threshold, or the one its history supports
-        // when that is lower. The entry step is never lowered - the entry picture is how the whole row
-        // is recognised, and a weaker match there queues the wrong event. The entry step is the first
-        // step of the PATH, not of any event: exempting every event's first step judged the first step
-        // of a play sequence by two different rules, because the score notes exempt the path's only.
+        // when that is lower. The path's entry step is never lowered on a run with no sweep behind it -
+        // there the entry picture is how the whole row is recognised, and a weaker match there queues
+        // the wrong event. On a swept run that sentence does not hold: the sweep has already matched
+        // every entry at MatchThreshold.STEP to queue the event, so the play-phase match is a re-check
+        // of a picture just found, and holding the first step at its taught number only stops it
+        // learning. The entry step is the first step of the PATH, not of any event: exempting every
+        // event's first step judged the first step of a play sequence by two different rules, because
+        // the score notes exempt the path's only.
         val threshold = AdaptiveThreshold.barFor(
             step.threshold,
             recordFor(event, step),
-            isEntryStep = stepIndex == EntryAbsence.entryIndex(event.entry, event.steps) &&
-                rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH
+            isPathEntry = stepIndex == EntryAbsence.entryIndex(event.entry, event.steps) &&
+                rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH,
+            recognisedBySweep = recognisedBySweep
         )
         val recordedScale = expectedScaleForLook
         val rawMatch = look(frameScreen, reference, mask, threshold)
@@ -3914,7 +3930,7 @@ class FlowRunner(
             // Guarded like a press, because it changes what he taught: a monitor run and a rehearsal
             // record nothing.
             if (firstHit && !monitorOnly && !rehearsal) {
-                if (ScoreNotes.note(context, event.id, step.id, match.score)) {
+                if (ScoreNotes.note(context, event.id, step.id, match.score, swept = recognisedBySweep)) {
                     log("${step.id}: الدرجة نزلت عن أول مرة — خطوة هشة")
                 }
             }

@@ -24,6 +24,9 @@ import org.junit.Test
 class EntryAbsenceTest {
 
     /** A step whose picture is [image], which is all the entry rule reads. */
+    /** A step's picture as the row's own list would carry it: no picture is a blank, not a gap. */
+    private fun imagesOf(steps: List<FlowStep>) = steps.map { it.image ?: "" }
+
     private fun step(image: String) = FlowStep(
         id = "s$image",
         image = image,
@@ -46,6 +49,35 @@ class EntryAbsenceTest {
             "a step in the path is not the event's own recognition",
             EntryAbsence.outOfSeason(isEntry = false, censusHits = 3, probeFound = false, probeRan = true)
         )
+    }
+
+    /**
+     * The two helpers are one rule in two places: the runner asks about a built event's steps, and the
+     * score notes ask about a row's own JSON. The bar and the fragile flag both depend on them agreeing
+     * about which step is recognised, so they are asked the same question here, with the pictures on
+     * disk - which is the predicate [EntryAbsence.entryIndexOfImages] uses and the built event's entry
+     * now carries.
+     */
+    @Test
+    fun theTwoEntryHelpersNameTheSameStep() {
+        val dir = java.nio.file.Files.createTempDirectory("entry").toFile()
+        val first = java.io.File(dir, "a.png").apply { writeBytes(byteArrayOf(1)) }
+        val second = java.io.File(dir, "b.png").apply { writeBytes(byteArrayOf(1)) }
+        try {
+            // A press before the first frame is kept with no picture, so the entry is the step after it.
+            val steps = listOf(step(""), step(second.absolutePath), step(first.absolutePath))
+            assertEquals(
+                "the built event's entry and the row's own pictures must name one step",
+                EntryAbsence.entryIndex(second.absolutePath, steps),
+                EntryAbsence.entryIndexOfImages(imagesOf(steps))
+            )
+            // A row whose first picture is on disk from step 0.
+            val fromZero = listOf(step(first.absolutePath), step(second.absolutePath))
+            assertEquals(0, EntryAbsence.entryIndex(first.absolutePath, fromZero))
+            assertEquals(0, EntryAbsence.entryIndexOfImages(imagesOf(fromZero)))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

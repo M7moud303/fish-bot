@@ -61,7 +61,30 @@ class EffectiveBarTest {
         // The one rule both the runner and the score notes read now: the path's first step is the
         // picture the row is recognised by, and is never lowered; the first step of a play sequence is
         // an ordinary step.
-        assertEquals(configured, AdaptiveThreshold.barFor(configured, nearMisses, isEntryStep = true), 0.0)
-        assertTrue(AdaptiveThreshold.barFor(configured, nearMisses, isEntryStep = false) < configured)
+        assertEquals(configured, AdaptiveThreshold.barFor(configured, nearMisses, isPathEntry = true), 0.0)
+        assertTrue(AdaptiveThreshold.barFor(configured, nearMisses, isPathEntry = false) < configured)
+    }
+
+    @Test
+    fun theEntryStepLearnsWhenTheSweepAlreadyFoundTheRow() {
+        // The exemption is for a run whose entry picture is the only recogniser: started by name, by a
+        // mode, or from a row's own play path. On a swept run the sweep has already matched the entry at
+        // MatchThreshold.STEP to queue the event, so the play-phase match is a re-check - and holding the
+        // step at its taught number there is what made the path's first step the one step that could
+        // never learn, with a re-teach the only repair for a first picture that scores under its bar.
+        assertTrue(
+            "a swept run's entry step learns like any other",
+            AdaptiveThreshold.barFor(
+                configured, nearMisses, isPathEntry = true, recognisedBySweep = true
+            ) < configured
+        )
+        assertEquals(
+            "and a run that names its event still keeps the taught bar",
+            configured,
+            AdaptiveThreshold.barFor(
+                configured, nearMisses, isPathEntry = true, recognisedBySweep = false
+            ),
+            0.0
+        )
     }
 }

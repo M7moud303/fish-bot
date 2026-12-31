@@ -2499,6 +2499,11 @@ class CaptureService : Service() {
                 accountConfirmed = AccountStore.identityKnown(this),
                 onlyEventId = null,
                 stopWhenQueueEmpty = oneRow != null,
+                // The other half of the same fact, said rather than inferred: a run of one picked row
+                // was named, and its entry picture is the only thing that says the event is on the
+                // screen; the autopilot's events were found by the sweep, which already matched each
+                // entry at MatchThreshold.STEP before queueing it.
+                recognisedBySweep = oneRow == null,
                 onDirectFinished = {
                     // The picked row has had its run; the next unattended one is the normal flow.
                     BotConfigLoader.setRunEvent(this, "")

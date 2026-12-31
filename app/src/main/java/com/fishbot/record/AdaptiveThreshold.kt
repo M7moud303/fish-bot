@@ -62,7 +62,7 @@ object AdaptiveThreshold {
     }
 
     /**
-     * The bar a step is judged at, in one place: [isEntryStep] keeps its taught threshold, everything
+     * The bar a step is judged at, in one place: [isPathEntry] keeps its taught threshold, everything
      * else may be lowered by its own history.
      *
      * The entry step is the first step of the row's PATH - the picture the row is recognised by - and
@@ -70,8 +70,21 @@ object AdaptiveThreshold {
      * notes the first step of the path only, so the first step of a play sequence was judged by two
      * different rules: reported at the taught number, and marked fragile at the lowered one.
      */
-    fun barFor(configured: Double, record: StepRecord?, isEntryStep: Boolean): Double =
-        if (isEntryStep) configured else effective(configured, record)
+    fun barFor(
+        configured: Double,
+        record: StepRecord?,
+        isPathEntry: Boolean,
+        recognisedBySweep: Boolean = false
+    ): Double {
+        // The exemption is only for a run where the entry picture is the ONLY thing that says the event
+        // is on the screen: started by name, by a mode, or from a row's own play path. On a swept run the
+        // sweep has already said so - discover() decides with MatchThreshold.STEP, not with this bar - so
+        // the play-phase match is a re-check of a picture just found, and holding the entry step at its
+        // taught number only stops it learning. On a phone where the near probe has only just started
+        // firing, that made the path's first step the one step that could never learn, and a re-teach the
+        // only repair for a first picture that scores under its taught bar.
+        return if (isPathEntry && !recognisedBySweep) configured else effective(configured, record)
+    }
 
     /** The middle of the scores, so one fluke cannot decide anything. */
     private fun median(scores: List<Double>): Double {
