@@ -22,16 +22,22 @@ object WindowNames {
 
     /** The names from the last read screen, newest first in the order they appeared. */
     fun recent(context: android.content.Context): List<String> {
-        if (TreeSnapshot.packageName.isEmpty()) return emptyList()
+        // One read of the tree, for the reason the store was made one field: the package, the age and the
+        // nodes below are three facts about ONE screen, and three accessors are three moments - a walk that
+        // landed between them offered him another app's texts as the game's names. Snap's own doc names this
+        // reader as the one that read another app's nodes under a fresh stamp, and it went on reading them
+        // one at a time after the store was made whole.
+        val tree = TreeSnapshot.taken()
+        if (tree.pkg.isEmpty()) return emptyList()
         // A duration off the monotonic clock, like the tree's own age checks: a clock correction made
         // `now - takenAt` negative (a tree that never ages) or made every tree stale, and this reader was
         // left on the wall clock when the other three moved - so the names he is offered while teaching
         // were the last thing still able to go blank for no reason the screen could explain.
-        if (ageMs() > FRESH_MS) return emptyList()
+        if (ageMs(tree.atUp) > FRESH_MS) return emptyList()
         val game = AutoRecord.gamePackage(context)
-        if (!AutoRecord.isTheGamePackage(context, TreeSnapshot.packageName)) return emptyList()
+        if (!AutoRecord.isTheGamePackage(context, tree.pkg)) return emptyList()
         val seen = LinkedHashSet<String>()
-        for (node in TreeSnapshot.nodes) {
+        for (node in tree.nodes) {
             // A label can carry the text and its description joined with a dot; the text is the name.
             val text = node.text.substringBefore(" · ").trim()
             if (text.length < 2 || text.length > 40) continue
@@ -43,8 +49,7 @@ object WindowNames {
     }
 
     /** How old the tree is, as a duration, or a value past any freshness when nothing was ever walked. */
-    private fun ageMs(): Long {
-        val atUp = TreeSnapshot.takenAtUp
+    private fun ageMs(atUp: Long = TreeSnapshot.takenAtUp): Long {
         if (atUp <= 0L) return Long.MAX_VALUE
         return (android.os.SystemClock.elapsedRealtime() - atUp).coerceAtLeast(0L)
     }
