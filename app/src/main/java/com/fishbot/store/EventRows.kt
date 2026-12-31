@@ -864,9 +864,12 @@ object EventRows {
             // an equal key means the same button pressed the same way.
             val sameControl = StepCarry.keepsHistory(o.optString(CONTROL), control)
             if (control.isNotBlank()) o.put(CONTROL, control) else o.remove(CONTROL)
-            // What the old picture was called about is not true of the new one: a repaired step is
-            // not fragile until a run says so, and it has not been scored yet.
-            o.remove("fragile")
+            // What the old picture was called about is not true of the new one - but this is not "remove it":
+            // `step` is the measurement of the NEW crop (EventRecorder.stopAsync builds it), which is exactly what
+            // saveSteps writes with the same expression. Removing the key made a repair on a control that moves
+            // completely (a measured near share of 0) come back not fragile, and the press then dropped on the first
+            // match on an element that moved - the one state the flag carries that the share cannot.
+            o.put("fragile", crop == null || step.fragile)
             o.remove("anchor")
             o.remove("seen")
             // A repaired step is a step with a picture again, whatever it was before.
@@ -1783,6 +1786,11 @@ object EventRows {
                 // The picture is not the one these numbers were measured on: a step accepted on a
                 // new screen starts clean, exactly as a step repaired by hand does.
                 o.remove("fragile")
+                // This path has a file and no crop, so nothing was measured on the new picture: the old numbers
+                // must not survive to be read as if they were. -1 is the writer's sentinel for "no reading", and
+                // storedFragile reads it as not measured rather than as a share of zero.
+                o.put("stable", -1.0)
+                o.put("stableNear", -1.0)
                 o.remove("anchor")
                 o.remove("seen")
                 o.remove("record")
@@ -1846,6 +1854,10 @@ object EventRows {
             // by hand does. Left in place, the bar measured on the old screen followed the step to
             // the new one, which is the one thing this repair is for.
             o.remove("fragile")
+            // No crop here either: the numbers measured on the old picture go with it, and -1 is the sentinel
+            // that says no reading exists, not a share of zero.
+            o.put("stable", -1.0)
+            o.put("stableNear", -1.0)
             o.remove("anchor")
             o.remove("seen")
             o.remove("record")

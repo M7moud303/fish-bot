@@ -87,6 +87,11 @@ class CandidateClearsHistoryTest {
         assertFalse("the record measured on the old picture survived", step.has("record"))
         assertFalse("the old picture's warning survived", step.has("fragile"))
         assertFalse("the old picture's note survived", step.has("anchor"))
+        // The numbers measured on the old picture do not survive as numbers either: this path has no crop, so
+        // nothing was measured on the new one, and -1 is the writer's sentinel for "no reading" rather than a
+        // share of zero that the fragile verdict would honour.
+        assertEquals("the old picture's stillness survived", -1.0, step.optDouble("stable", 0.0), 0.0)
+        assertEquals("the old picture's near share survived", -1.0, step.optDouble("stableNear", 0.0), 0.0)
         assertFalse("the key naming the old picture's control survived", step.has("control"))
         assertEquals("the step lost its id", "path-0", step.optString("id"))
     }
