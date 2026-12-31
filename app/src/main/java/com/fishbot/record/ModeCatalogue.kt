@@ -932,8 +932,16 @@ object ModeCatalogue {
                 StepNote(
                     id = o.optString("id", "step-$i"),
                     note = o.optString("anchor", ""),
-                    fragile = o.optBoolean("fragile", false),
-                    stable = o.optDouble("stable", 0.0).toFloat(),
+                    // The rule the runner applies, applied here too: `storedFragile` was read only by FlowRunner, so a
+                    // row taught before the flag meant "a measurement exists" - which is every first press of a fresh
+                    // teach - drew the «هش» chip and counted in «خطوات هشة» while the same step's own line said
+                    // «الجزء الثابت: ماتقاسش», and the run treated it as not fragile. One fact, one answer.
+                    fragile = MatchThreshold.storedFragile(
+                        o.optDouble("stable", -1.0).toFloat(),
+                        o.optDouble("stableNear", -1.0).toFloat(),
+                        o.optBoolean("fragile", false)
+                    ),
+                    stable = o.optDouble("stable", -1.0).toFloat(),
                     draft = StepNote.draftOf(o),
                     taught = Pictures.canSee(o.optString("image"))
                 )

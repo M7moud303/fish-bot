@@ -278,11 +278,17 @@ object StepLibrary {
                     timeoutMs = o.optLong("timeoutMs", 15000L),
                     fallback = o.optString("fallback", "retry"),
                     threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
-                    stable = o.optDouble("stable", 0.0),
                     // -1 for an absent key: the writer's sentinel, so "no reading" survives the read instead of
                     // arriving as a measured zero that the fragile rule would honour.
+                    stable = o.optDouble("stable", -1.0),
                     stableNear = o.optDouble("stableNear", -1.0),
-                    fragile = o.optBoolean("fragile", false),
+                    // The same rule the runner applies, so an entry cannot be fragile on a page and not in a run.
+                    // The read side computes it; put() merges it with `||`, so a stale flag heals on the next write.
+                    fragile = MatchThreshold.storedFragile(
+                        o.optDouble("stable", -1.0).toFloat(),
+                        o.optDouble("stableNear", -1.0).toFloat(),
+                        o.optBoolean("fragile", false)
+                    ),
                     anchor = o.optString("anchor", ""),
                     hash = o.optString("hash", "").toLongOrNull(16) ?: 0L,
                     taughtAt = o.optLong("taughtAt", 0L),
