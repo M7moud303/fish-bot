@@ -1609,6 +1609,9 @@ object EventRows {
             val control = controlKey(crop)
             if (control.isNotBlank()) fresh.put(CONTROL, control)
             val same = if (control.isNotBlank()) byControl[control]?.firstOrNull() else null
+            // The bar this step had before this teach: the old step's own number when the control carried, or the
+            // step in this slot when it did not, or `-` when there was no old step at all.
+            val oldBar = (same ?: byId["$kind-$i"])?.optDouble("threshold", -1.0) ?: -1.0
             if (same != null) {
                 // One old step is inherited once only, or two new steps would share one history.
                 byControl[control]?.remove(same)
@@ -1637,6 +1640,15 @@ object EventRows {
                     if (slot.has("timeoutOverrideMs")) fresh.put("timeoutOverrideMs", slot.get("timeoutOverrideMs"))
                 }
             }
+            // The teach itself, as a line: the file could not state one, so a bar rising and a step missing had
+            // nothing between them and the query could only report a coincidence. from and threshold here are the
+            // answer - equal means the carry kept the raise, different means the bar went back to the taught number.
+            com.fishbot.record.RunLedger.teach(
+                context, System.currentTimeMillis(), rowId, accountId, "$kind-$i",
+                threshold = fresh.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP),
+                controlKept = same != null,
+                from = oldBar
+            )
             // Whatever the old step in this slot said, a step with no picture is optional: there is
             // nothing for the bot to look for, so it can only be passed over.
             if (crop == null) fresh.put("fallback", "skip")

@@ -822,6 +822,10 @@ object ModeCatalogue {
             // and a control taught on a new picture starts clean.
             val control = com.fishbot.store.EventRows.controlKey(crop)
             if (control.isNotBlank()) fresh.put(CONTROL, control)
+            val carriedStep = carried[control]
+            // The bar this step had before this teach, for the ledger line below: the old step's own number when
+            // the control carried, `-` when there was nothing to carry from.
+            val oldBar = carriedStep?.optDouble("threshold", -1.0) ?: -1.0
             carried[control]?.let { same ->
                 for (key in CARRIED) if (same.has(key)) fresh.put(key, same.get(key))
                 // The bar belongs to the picture here too: this crop has never been looked for, so the number it
@@ -836,6 +840,14 @@ object ModeCatalogue {
                     fresh.put("record", StepCarry.recordForNewPicture(it))
                 }
             }
+            // The teach itself, the row path's own line: a mode's bar rising and a step missing had nothing between
+            // them in the file, so the query could only report a coincidence.
+            RunLedger.teach(
+                context, System.currentTimeMillis(), modeId, accountId, "$kind-$i",
+                threshold = fresh.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP),
+                controlKept = carriedStep != null,
+                from = oldBar
+            )
             array.put(fresh)
             // The same shape the row path writes: a block that repeats, from this step to the one
             // marked loopEnd.

@@ -433,6 +433,46 @@ object RunLedger {
         (if (changed >= 0 && cells >= 0 && floor >= 0) " changed=$changed cells=$cells floor=$floor" else "") +
         (if (noise >= 0) " noise=$noise" else "")
 
+    /**
+     * A teach, as one line: the bar the fresh step was written with, and the bar that step had before it.
+     *
+     * The file had no line for a teach at all, so it could show a bar rising and a step missing and could not say a
+     * re-teach happened between them - the query could only ever report a coincidence. `from` and `threshold` on one
+     * line are the answer: equal means the carry kept the raise, different means the bar went back to the number he
+     * taught, which is what ThresholdPolicy.afterNewPicture does when the picture is a new one.
+     *
+     * [controlKept] is StepCarry.keepsHistory's answer: the same control pressed the same way, so the history
+     * travelled with it. `-` for a bar there was none of, never a zero that would read as a measured number.
+     */
+    fun teachLine(
+        at: Long,
+        event: String,
+        acct: String,
+        step: String,
+        threshold: Double,
+        controlKept: Boolean,
+        from: Double
+    ): String = "t=$at teach=1 event=${clean(event)} acct=${clean(acct)} step=${clean(step)} " +
+        "threshold=${bar(threshold)} control=${if (controlKept) "kept" else "new"} from=${bar(from)}"
+
+    /** Queues a teach. Same queue and same shape as [pressElsewhere]. */
+    fun teach(
+        context: Context,
+        at: Long,
+        event: String,
+        acct: String,
+        step: String,
+        threshold: Double,
+        controlKept: Boolean,
+        from: Double
+    ): Boolean = append(
+        context, teachLine(at, event, acct, step, threshold, controlKept, from)
+    )
+
+    /** A bar on a ledger line: three places, or `-` when there was no bar to state. */
+    private fun bar(value: Double): String =
+        if (value < 0.0) "-" else String.format(Locale.US, "%.3f", value)
+
     /** Queues a press that changed nothing. Same queue and same shape as [pressElsewhere]. */
     fun pressNothing(
         context: Context,
