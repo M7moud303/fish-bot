@@ -262,7 +262,11 @@ class TeachTapTest {
         recorder.startIdentity("acc1")
         recorder.onTap(450f, 600f, TapSource.CLICK)
 
+        // The press is in the list the identity session reads. With the ceiling's flag inherited it was not there at
+        // all, and finishIdentity found nothing and answered false.
         assertEquals("the press on the account name was not recorded", 1, EventRecorder.tapsSnapshot().size)
         assertFalse("the identity session inherited the ceiling", recorder.autoStopped)
+        // Drain what this test put in the recorder, so the next one starts from nothing.
+        EventRecorder.finishIdentity(androidx.test.core.app.ApplicationProvider.getApplicationContext())
     }
 }
