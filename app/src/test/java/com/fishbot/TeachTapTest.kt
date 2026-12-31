@@ -120,7 +120,8 @@ class TeachTapTest {
         recorder.onTap(points[0].first, points[0].second)
 
         val startedAt = EventRecorder::class.java.getDeclaredField("startedAt").apply { isAccessible = true }
-        startedAt.setLong(recorder, System.currentTimeMillis() - EventRecorder.MAX_MS - 1_000)
+        // The same clock the recorder stamps and compares on: a duration, not a date.
+        startedAt.setLong(recorder, android.os.SystemClock.elapsedRealtime() - EventRecorder.MAX_MS - 1_000)
 
         recorder.onFrame(markedFrame(2, framePoints), System.currentTimeMillis(), 3f)
         assertTrue("the session is still stoppable", recorder.active)

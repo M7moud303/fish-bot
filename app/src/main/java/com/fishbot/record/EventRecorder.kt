@@ -8,6 +8,7 @@ import com.fishbot.ui.*
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -403,6 +404,14 @@ object EventRecorder {
     @Volatile
     private var identityTarget: String? = null
 
+    /**
+     * When this session began, on the uptime clock.
+     *
+     * Its one reader is the ceiling below, which asks how long the teach has been going - a duration, not a date.
+     * Stamped and compared on the wall clock, the answer moved when he or the network moved the clock: a correction
+     * during a teach either made the new sentence say the ceiling had been reached after a minute, or made a runaway
+     * teach never reach it at all. If a wall stamp is ever needed it is a second field, not this one.
+     */
     @Volatile
     var startedAt = 0L
         private set
@@ -423,7 +432,7 @@ object EventRecorder {
         dropTaps()
         clearFrames()
         identityTarget = accountId
-        startedAt = System.currentTimeMillis()
+        startedAt = SystemClock.elapsedRealtime()
         active = true
     }
 
@@ -433,7 +442,7 @@ object EventRecorder {
         lastCropFrame = null
         dropTaps()
         clearFrames()
-        startedAt = System.currentTimeMillis()
+        startedAt = SystemClock.elapsedRealtime()
         autoStopped = false
         runPressSaid = false
         active = true
@@ -484,7 +493,7 @@ object EventRecorder {
         if (!active) return
         frameScale = scale
         frameScaleY = scaleY
-        if (System.currentTimeMillis() - startedAt > MAX_MS) {
+        if (SystemClock.elapsedRealtime() - startedAt > MAX_MS) {
             // The session stops taking frames and presses, but it stays stoppable: clearing active
             // here made his stop a no-op - stopAndSaveChecked returns when nothing is active - so a
             // teach that ran long was thrown away with no draft, no line and its markers still on
