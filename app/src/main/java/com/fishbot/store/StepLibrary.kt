@@ -596,8 +596,9 @@ object StepLibrary {
      * one would never see. Accepting a corrected picture therefore dropped the borrow and copied the
      * picture into the one row, and a single reskin of a shared control cost one repair per event,
      * each needing its own run from step 0, with three failed runs benching a row. This keeps the
-     * id, the day it was taught, the score it first got and how many rows use it, and changes the
-     * picture and its hash: every row that references it resolves the new picture at once.
+     * id, the day it was taught and how many rows use it, and changes the picture and its hash: every
+     * row that references it resolves the new picture at once. What was measured on the old picture
+     * does not cross - see the copy below for which fields and why.
      *
      * The old picture is kept on disk and named in [LibraryStep.prevImage]; nothing here deletes a
      * picture.
@@ -621,7 +622,38 @@ object StepLibrary {
                 image = target.absolutePath,
                 hash = hash,
                 rev = rev,
-                prevImage = entry.image
+                prevImage = entry.image,
+                // Everything measured on the picture that was just replaced goes with it. -1 is this writer's
+                // sentinel for "no reading" and 0 is a measured zero - a crop that moved answers 0 on purpose - so
+                // an old number must not survive here and be read as a reading of the new art. Left in place, a
+                // shared step re-skinned on a control that moved completely kept 0.9 from the old crop, and
+                // [MatchThreshold.storedFragile] told every row that borrows it the step was safe to press on the
+                // first match - and that number also fed the «هش» chip and `fragileCount` on rows that never showed
+                // that picture.
+                //
+                // No caller has a reading of the new picture to pass: both hand over a bare file (the repair card
+                // carries a [com.fishbot.record.FailedFrame.Pending], which is the candidate file and the old
+                // picture's score, and [EventRows.acceptCandidate] is given a candidate file), and stillness is
+                // measured from two frames during a teach, not from one crop. So the sentinel is written
+                // explicitly, never an old number and never a zero that would read as a measurement.
+                stable = -1.0,
+                stableNear = -1.0,
+                // A repaired entry is not fragile until a run says so - the rule the row's own steps follow.
+                fragile = false,
+                // The old picture's best score is the same kind of number and goes for the same reason: [Fragility]
+                // reads `seen` to write «الدرجة نزلت من 94% لـ 71%», and across a repair that sentence compares the
+                // scores of two different pictures - which is exactly what `StepCarry.measured` already refuses for
+                // a row's step. The entry's history (its id, the day it was taught, its uses) stays; the numbers
+                // measured on the art do not.
+                seen = -1.0,
+                // The note under a fragile step names the old picture's drop, and the place the old control was
+                // found is not where this one may be.
+                anchor = "",
+                // Both describe the frame the old crop was cut from. This one was cut from a different frame, and
+                // its age and the gap between its two frames were never recorded: zero is this file's "nothing
+                // recorded", the value every step taught before those keys existed carries.
+                cropAgeMs = 0,
+                stableGapMs = 0
             )
             steps[at] = fresh
             repaired = fresh

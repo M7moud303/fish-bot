@@ -3,6 +3,7 @@ package com.fishbot
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
+import com.fishbot.record.MatchThreshold
 import com.fishbot.store.AccountStore
 import com.fishbot.store.EventRows
 import com.fishbot.store.EventStore
@@ -114,6 +115,50 @@ class StepLibraryRepairTest {
     private fun rowStep(rowId: String, account: String = "acc1"): JSONObject {
         val file = File(AccountStore.dir(context, account), "window/$rowId.json")
         return JSONObject(file.readText()).getJSONArray("path").getJSONObject(0)
+    }
+
+    @Test
+    fun aRepairLeavesTheOldPicturesMeasurementsWithIt() {
+        val shared = twoRowsSharingOneStep()
+        val id = StepLibrary.all(context).single().id
+        // A real reading and a real history first: learned by the migration pass, an entry carries no numbers, and a
+        // sentinel asserted on a sentinel proves nothing.
+        assertTrue(
+            StepLibrary.put(
+                context, name = "الباب", picture = shared, stable = 0.9, stableNear = 0.9
+            ) != null
+        )
+        StepLibrary.noteScore(context, id, 0.95, MatchThreshold.STEP)
+        StepLibrary.noteScore(context, id, 0.80, MatchThreshold.STEP)
+        val before = StepLibrary.all(context).single()
+        assertEquals(0.9, before.stable, 0.0)
+        assertEquals(0.9, before.stableNear, 0.0)
+        assertTrue("the entry was not made fragile", before.fragile)
+        assertEquals("the entry has no best score to lose", 0.95, before.seen, 0.0)
+        assertTrue("the entry has no note to lose", before.anchor.isNotBlank())
+        // What the runner reads before the repair: a step pressed on the first match, on the old picture's word.
+        assertTrue(MatchThreshold.storedFragile(0.9f, 0.9f, true))
+
+        val corrected = picture(File(context.cacheDir, "corrected-measured.png"), 1)
+        assertTrue(EventRows.acceptCandidate(context, "rowA", "step-a", corrected, "acc1"))
+        val after = StepLibrary.all(context).single()
+
+        // The numbers were measured on the crop that was just replaced, so they go with it - as the writer's own
+        // sentinel, not as a measured zero, and not as the old picture's 0.9 that every row borrowing the step would
+        // read as a reading of the new art.
+        assertEquals("the old picture's stillness survived", -1.0, after.stable, 0.0)
+        assertEquals("the old picture's near share survived", -1.0, after.stableNear, 0.0)
+        assertFalse("the old picture's verdict survived", after.fragile)
+        assertEquals("the old picture's best score survived", -1.0, after.seen, 0.0)
+        assertEquals("the old picture's note survived", "", after.anchor)
+        assertEquals("the old crop's frame age survived", 0, after.cropAgeMs)
+        assertEquals("the old crop's frame gap survived", 0, after.stableGapMs)
+        // The verdict a run now reads: nothing was measured, so nothing is fragile - the same answer the row's own
+        // repaired step gives.
+        assertFalse(MatchThreshold.storedFragile(after.stable.toFloat(), after.stableNear.toFloat(), after.fragile))
+        // And what the repair is for still holds: the same entry, the new picture.
+        assertEquals(id, after.id)
+        assertEquals(1, after.rev)
     }
 
     @Test
