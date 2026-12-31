@@ -1205,7 +1205,10 @@ class HomeActivity : Activity(), PageHost {
         val cell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, dp(if (hint == null) 52 else 66), 1f)
+            // 56 both ways, the one card height. The line under it already said so while the code said 52 and 66 -
+            // a cell with a hint was a third height on a page whose cards are 56, and the sentence beside it
+            // promised the number the code did not use.
+            layoutParams = LinearLayout.LayoutParams(0, dp(Rows.HEIGHT_DP), 1f)
             isClickable = true
             isFocusable = true
             setOnClickListener { onTap() }
