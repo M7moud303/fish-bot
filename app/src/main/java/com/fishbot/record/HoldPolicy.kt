@@ -41,11 +41,13 @@ object HoldPolicy {
      * Every clean finish therefore answered AFTER_OTHER_MS and the next scan in the same run offered the event again,
      * which is the one thing the hold exists to stop.
      *
-     * A run of the same event that fails after a finish is minutes later, not a second, so a minute separates the
-     * two cases - and the test is strict (`>`), so a finish exactly a minute before a failed run is that failed run
-     * and not this one.
+     * The tolerance is five seconds, not a minute: noteFailure writes the same stamp, and only markFinished writes
+     * finishedAt - so an event that finished and was then pressed by hand and failed twenty seconds later is the
+     * ordinary sequence, and a minute of tolerance held that row for the half hour as if it had succeeded, telling
+     * him to wait after a run that failed. The stamps above are milliseconds apart, so anything under the shortest
+     * real failed run - a press, a settle, a rank - is safe.
      */
-    const val SAME_RUN_MS = 60_000L
+    const val SAME_RUN_MS = 5_000L
 
     /**
      * The hold for an event, from the row's own record rather than the day's word.

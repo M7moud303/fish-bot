@@ -1372,12 +1372,15 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // Kept for the dialog callbacks on this page: they answer a name question synchronously, and a
         // store read there would run a migration pass on the main thread on first use after install.
         val rows = rowsInHand
-        root.addView(sectionHeader("نافذة الأحداث (${rows.size})"))
         if (rowsFailed) {
-            // No «علّم صف جديد» over it: the press is not the fix, the read is.
+            // Before the header, not after it: a count nobody measured is not zero, so the header would have claimed
+            // «نافذة الأحداث (0)» above the line that says the rows could not be read. No «علّم صف جديد» either -
+            // the press is not the fix, the read is.
+            root.addView(sectionHeader("نافذة الأحداث"))
             root.addView(sub(ROWS_FAILED_LINE))
             return
         }
+        root.addView(sectionHeader("نافذة الأحداث (${rows.size})"))
         if (rows.isEmpty()) {
             root.addView(sub("مفيش صفوف متعلّمة لسه"))
         } else {

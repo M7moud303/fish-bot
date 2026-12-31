@@ -23,8 +23,8 @@ class HoldPolicyTest {
         // The failure count benches a broken row after three; a lockout on top of it only delays the retry
         // the count exists to make happen, and leaves him watching a bot that does nothing about it.
         assertEquals(0L, HoldPolicy.holdFor(finishedAt = 0L, lastRunAt = 5_000L))
-        // A run that failed a minute after the finish is that failed run, not the finish.
-        assertEquals(0L, HoldPolicy.holdFor(finishedAt = 1_000L, lastRunAt = 61_000L))
+        // A run that failed after the finish is that failed run, not the finish.
+        assertEquals(0L, HoldPolicy.holdFor(finishedAt = 1_000L, lastRunAt = 21_000L))
     }
 
     @Test
@@ -35,9 +35,10 @@ class HoldPolicyTest {
         val finishedAt = 1_000_000L
         assertEquals(HoldPolicy.AFTER_DONE_MS, HoldPolicy.holdFor(finishedAt, finishedAt + 3))
         assertEquals(finishedAt, HoldPolicy.held(finishedAt, finishedAt + 3).from)
-        // And a failed run a minute later is its own run: the hold is not the finish's.
-        assertEquals(HoldPolicy.AFTER_OTHER_MS, HoldPolicy.holdFor(finishedAt, finishedAt + 60_000))
-        assertEquals(finishedAt + 60_000, HoldPolicy.held(finishedAt, finishedAt + 60_000).from)
+        // And a failed run twenty seconds later is its own run: he watched a row finish and tried it again, which is
+        // the ordinary sequence, and holding it for the half hour would tell him to wait after a run that failed.
+        assertEquals(HoldPolicy.AFTER_OTHER_MS, HoldPolicy.holdFor(finishedAt, finishedAt + 20_000))
+        assertEquals(finishedAt + 20_000, HoldPolicy.held(finishedAt, finishedAt + 20_000).from)
     }
 
     @Test
