@@ -3207,6 +3207,24 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /**
+     * An hour of the day in his words: a twelve-hour clock with the part of the day named.
+     *
+     * 0 and 12 both read 12, so the part of the day is what tells them apart - «12 بالليل» and «12 الضهر».
+     */
+    private fun hourLabel(hour: Int): String {
+        val h = hour.coerceIn(0, 23)
+        val shown = if (h % 12 == 0) 12 else h % 12
+        val part = when (h) {
+            in 0..4 -> "بالليل"
+            in 5..11 -> "الصبح"
+            in 12..15 -> "الضهر"
+            in 16..18 -> "بعد الضهر"
+            else -> "بالليل"
+        }
+        return "$shown $part"
+    }
+
+    /**
      * The save speeds, slowest first, exactly what the save path supports. The «سرعة الحفظ» tile
      * cycles through this list and wraps.
      *
@@ -3503,6 +3521,30 @@ class HomeActivity : Activity(), PageHost {
                     if (!CaptureService.setImageSaveInterval(this, next.first)) {
                         Say.refuse(this, getString(R.string.save_rate_failed))
                     }
+                    build()
+                }
+            }
+        )
+        // The hour the app's day starts. The game's day does not begin at local midnight, and between the two a row
+        // it had finished flipped back to «لسه» and the nightly run replayed it for nothing. 0 is local midnight,
+        // which is what every build before this did, and nothing is preselected for him: the row says where it
+        // stands and opens the hours.
+        val dayStartsAt = com.fishbot.record.FlowPrefs.dayStartHour(this)
+        card.addView(
+            com.fishbot.ui.Rows.plain(
+                this,
+                "بداية اليوم",
+                "بيبدأ " + hourLabel(dayStartsAt) +
+                    " — البوت بيحسب اليوم من الساعة دي، فاللي خلصه يفضل خلصان لحد ما الساعة دي تيجي"
+            ) {
+                val current = com.fishbot.record.FlowPrefs.dayStartHour(this)
+                val hours = (0..23).map { hourLabel(it) }
+                GlassDialog.menu(this, "بداية اليوم", hours.mapIndexed { hour, label ->
+                    if (hour == current) "$label ✓" else label
+                }) { pick ->
+                    com.fishbot.record.FlowPrefs.setDayStartHour(this, pick)
+                    // The next press has to use the new boundary, not the reading this process already holds.
+                    com.fishbot.record.TodaySource.refresh(this)
                     build()
                 }
             }
