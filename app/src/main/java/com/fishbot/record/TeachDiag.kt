@@ -110,7 +110,12 @@ object TeachDiag {
         noImages: Boolean = false
     ): Cause = when {
         !serviceOn -> Cause.SERVICE_OFF
-        noImages -> Cause.CAPTURE_REFUSED
+        // Frames first: a session with frames has no refused capture, whatever the flag said at start. The flag is an
+        // intent - a start that went through the no-images branch - and the count is the fact. On Android 11+ that
+        // session still gets frames, because the shot path is gated by the recorder and the SDK, not by requireFrames;
+        // so a session with forty frames and six presses that saved nothing reported «الالتقاط اترفض», and he went
+        // back to chasing the game package for a capture that had worked.
+        frames == 0 && noImages -> Cause.CAPTURE_REFUSED
         frames == 0 -> Cause.NO_FRAMES
         // The phone's count decides whether the presses arrived. The recorder's decides whether it took
         // them, and that is a different fault with a different sentence: nothing to fix on the phone,
