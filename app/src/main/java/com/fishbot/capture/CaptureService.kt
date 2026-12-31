@@ -3301,7 +3301,14 @@ class CaptureService : Service() {
             val farm = loop.farms.firstOrNull { it.rowId == rowId } ?: return 0
             return farmRoundsToday(loop.modeId, farm, entry, now, todayKey, yesterdayKey)
         }
-        fun missing(rowId: String): Boolean = EventRows.get(this, rowId) == null
+        // The same filter startFarms applies, not a narrower one. A farm whose row is on the phone but holds no
+        // steps inside it is skipped by startFarms and looked playable here - so the turn claimed a farm the mode
+        // would skip, the round ended, startFarms picked it again, and every round printed «الدور على مزرعة تانية»
+        // while nothing changed: a false sentence and a full rebuild per round.
+        fun missing(rowId: String): Boolean {
+            val row = EventRows.get(this, rowId) ?: return true
+            return row.forcedPlayEvent == null
+        }
         val next = FarmTurn.inTurn(loop.farms, ::done, ::missing) ?: return false
         return next.rowId != loop.farmRowId
     }

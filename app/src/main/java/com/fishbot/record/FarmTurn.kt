@@ -21,9 +21,11 @@ object FarmTurn {
      * is what makes three farms of thirty a turn: ten each, and a farm with a ceiling of five drops out of the turn by
      * itself once it is spent.
      *
-     * [missing] is the rows that are not on the phone: a farm naming a deleted row is skipped rather than played, and
-     * skipped rather than failing the run at that point. The page says which ones, so the skip is visible where he can
-     * act on it.
+     * [missing] is the farms that cannot be played - a row that is not on the phone, and one that is there with no
+     * steps inside it. Both are skipped rather than played, and skipped rather than failing the run at that point: a
+     * row with no picture cannot be matched, so a farm naming it would press nothing. The page says which ones, so the
+     * skip is visible where he can act on it. Every asker must pass the same filter: a narrower one here let the turn
+     * claim a farm the mode would skip, and the mode rebuilt itself every round without changing a thing.
      */
     fun inTurn(
         farms: List<ModeFarm>,
