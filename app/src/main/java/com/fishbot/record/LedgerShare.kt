@@ -307,8 +307,10 @@ object LedgerShare {
         // How long the bot played today, and how many events it played. PlayBudget has measured both, per
         // account and per day, since it was written - and nothing read them back, so the number was written
         // on every run and shown nowhere, while the object's own header said it was "measured and shown".
-        // The account is the one the rest of this file describes: the rows, the ledger and this line all read
-        // the active account.
+        // The account is the active one, and PlayBudget keeps its minutes per account - so this number is
+        // one account's day while the ledger above it is every account's: the header already prints a count
+        // per account a few lines up, and a day with two of them read one account's minutes as the day's.
+        // Named when the day really holds more than one, because with one account the number is the day's.
         //
         // Printed even when it is zero. A header that drops a field when its value is zero reads as a fault,
         // and «0 min · 0 credited» is the truth about a day that has not played yet - the same reason the log
@@ -319,7 +321,12 @@ object LedgerShare {
         // ledger's own event count twelve lines below counts event=done lines - a failed event writes one and earns
         // no credit. Two numbers both called «events» and four apart in the same header is a pair he tries to
         // reconcile and cannot. Each says what it counts now: credited runs beside the minutes, event runs below.
-        head.appendLine("played today " + playedMinutes + " min · " + playedEvents + " credited")
+        val playedWho = if (groups.size > 1) {
+            " (" + runCatching { com.fishbot.store.AccountStore.activeLabel(context) }.getOrDefault("") + ")"
+        } else {
+            ""
+        }
+        head.appendLine("played today " + playedMinutes + " min · " + playedEvents + " credited" + playedWho)
         // Runs, and how many of them the phone ended rather than the app. A killed run writes no end
         // line, and without this count the file reads as a day of clean runs.
         //
