@@ -85,10 +85,12 @@ object StepClock {
         // The pause was still ahead when the step was reached exactly when the clock starts at its end. A step reached
         // after it has already waited, so its budget starts at the clock's own start.
         val waited = waitedMs > 0 && lastTapAt > 0L && startedAt == lastTapAt + waitedMs
-        // [pauseInside] is whether the budget itself contains the pause. Only the taught number does: the teach stores
-        // waited + 8s, while his own number is what the dialog calls the time the step is given to appear and a learned
-        // wait is measured from the clock's start - taking the pause out of those gave a step less search than its page
-        // promised, and at the floor it gave a guaranteed timeout on a row that was fine.
+        // [pauseInside] is whether the budget itself contains the pause. The taught number does - the teach stores
+        // waited + 8s - and so does a learned one, because the learner takes its target from the ledger's waited=,
+        // which is written on this same budget clock. His own number does not: the dialog asks for the time the step is
+        // given to appear, which is search time. [com.fishbot.learn.WaitBudget.pauseInsideBudget] is the one place that
+        // decides it. Measured on the wrong base the pause came out twice, and at the floor it gave a guaranteed
+        // timeout on a row that was fine.
         return if (pauseInside && waited) lastTapAt else startedAt
     }
 

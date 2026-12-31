@@ -14,8 +14,9 @@ import com.fishbot.store.EventRows
  * What it may do:
  *
  *  - only after five hits, because two or three on a slow phone is not a measurement;
- *  - only between what he taught and half again as much, so a learned wait is never shorter than his own
- *    number and never more than 1.5x of it;
+ *  - only between what he taught and half again as much, on the base the run measures on: [floorOf] is his
+ *    number plus the pause and [ceilingOf] is half again his number plus the pause, so in search time the
+ *    window is his own number at the bottom and half again at the top;
  *  - one fifth of the way per proposal, so a single slow evening cannot set a step's budget;
  *  - never written by this file: [apply] hands back the steps and the caller saves them on the path that
  *    already stores steps, so `waitMs 0` on a row clears it back to the flat timeout without a re-teach.

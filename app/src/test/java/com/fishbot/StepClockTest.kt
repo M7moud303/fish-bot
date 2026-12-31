@@ -100,10 +100,12 @@ class StepClockTest {
     }
 
     @Test
-    fun onlyTheTaughtNumberHasThePauseInsideIt() {
-        // The teach stores waited + 8s, so the taught number contains the pause. His own number is the time the step is
-        // given to appear, and a learned wait is measured from the clock's start - taking the pause out of those gave a
-        // step less search than its own page promised, and at the floor a guaranteed timeout on a row that was fine.
+    fun theTaughtAndTheLearnedNumberBothHaveThePauseInsideThem() {
+        // The teach stores waited + 8s, so the taught number contains the pause - and so does a learned one: the
+        // learner takes its target from the ledger's waited=, which is written on this same budget clock, and
+        // WaitBudget.pauseInsideBudget answers true for a row with no override. His own number is the one that does
+        // not, because the dialog asks for the time the step is given to appear, which is search time. Measured on the
+        // wrong base the pause came out twice, and at the floor it gave a guaranteed timeout on a row that was fine.
         val lastTap = 10_000L
         val pause = 6_000
         val started = StepClock.startsAt(11_000L, lastTap, pause)
@@ -112,8 +114,9 @@ class StepClockTest {
         assertEquals(24_000L, StepClock.deadlineOf(started, lastTap, pause, 14_000L, pauseInside = true))
         // His own 10 seconds: the pause is not inside it, so it gets its full ten after the pause.
         assertEquals(26_000L, StepClock.deadlineOf(started, lastTap, pause, 10_000L, pauseInside = false))
-        // A learned 21 seconds, the same.
-        assertEquals(37_000L, StepClock.deadlineOf(started, lastTap, pause, 21_000L, pauseInside = false))
+        // A learned 21 seconds: inside it too, so it dies 21000 after the tap - which is the same answer
+        // aLearnedWaitIsMeasuredFromTheTapLikeTheTaughtOne gets through the flag itself.
+        assertEquals(31_000L, StepClock.deadlineOf(started, lastTap, pause, 21_000L, pauseInside = true))
         // And the full-search base follows the same flag.
         assertEquals(lastTap, StepClock.budgetStart(started, lastTap, pause, pauseInside = true))
         assertEquals(started, StepClock.budgetStart(started, lastTap, pause, pauseInside = false))
