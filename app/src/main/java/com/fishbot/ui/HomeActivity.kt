@@ -37,6 +37,15 @@ import java.util.Locale
 /** One height for the three figures and for the bar under them, so the row reads as one rhythm. */
 private const val KPI_HEIGHT_DP = Rows.HEIGHT_DP
 
+/**
+ * The strip above the pinned 303 card, in dp: one row tall as the card was when he asked for it.
+ *
+ * It borrowed Rows.HEIGHT_DP, so when the cards went 84 → 56 the strip shrank with them and the card's top edge moved
+ * with the strip. His word is that the card stays where it is: 84 is the row height it was measured against, and this
+ * constant keeps that measurement while the cards below it take the new one.
+ */
+private const val TOP_STRIP_DP = 84
+
 /** How much gold the 303 card's glass carries: 24 read as grey over the black field. */
 private const val GOLD_GLASS_TINT = 130
 
@@ -1902,7 +1911,8 @@ class HomeActivity : Activity(), PageHost {
             // (it was above it at one point in the stack) and the frost never covered it: the strip
             // has to be the last child, not merely a child.
             (it.parent as? android.view.ViewGroup)?.bringChildToFront(it)
-            val band = (com.fishbot.ui.Rows.HEIGHT_DP * density).toInt()
+            // Its own height, not the row height: the strip was sized to the card as it was, and the cards shrank.
+            val band = (TOP_STRIP_DP * density).toInt()
             val start = (top - band).coerceAtLeast(0)
             val end = top
             if (it.topPx != start.toFloat() || it.bottomPx != end.toFloat()) {
