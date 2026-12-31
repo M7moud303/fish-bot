@@ -821,7 +821,16 @@ object ModeCatalogue {
                             o.optString("waitBase", ""), waitMs, waitedMs
                         )
                     ) continue
-                    val next = rebase(waitMs, waitedMs, o.optLong("timeoutMs", 0L))
+                    // The taught timeout the way both readers of this file resolve it, not the raw key: a mode step
+                    // written without timeoutMs has no taught number in the file at all, and against 0 the ceiling
+                    // collapses onto the pause itself (1.5 x 0 + waited), so a learned 21000 with a 6000 pause came
+                    // out at the pause alone - zero search, a step that fails every time, and marked so that no
+                    // later pass would look at it again. 15000 is the default both readers substitute.
+                    val taughtMs = EventRows.timeoutInForce(
+                        o.optLong("timeoutOverrideMs", 0L),
+                        o.optLong("timeoutMs", 15_000L)
+                    )
+                    val next = rebase(waitMs, waitedMs, taughtMs)
                     if (next > 0L) o.put("waitMs", next) else o.remove("waitMs")
                     o.put("waitBase", com.fishbot.store.WaitRebase.MARK)
                     touched = true

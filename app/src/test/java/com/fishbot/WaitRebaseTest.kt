@@ -29,6 +29,23 @@ class WaitRebaseTest {
     }
 
     @Test
+    fun aStepWithNoStoredTimeoutIsRebasedAgainstTheReadersDefault() {
+        // A mode step written without timeoutMs has no taught number in the file, and both readers of that file
+        // substitute 15000 for the missing key (EventRows.timeoutInForce). Rebased against a raw zero the ceiling
+        // collapses onto the pause itself, 1.5 x 0 + waited, and a learned 21000 with a 6000 pause came out at the
+        // pause alone: zero search, a step that fails every time, and marked so no later pass would look again.
+        assertEquals(
+            27_000L,
+            WaitRebase.rebased(21_000L, 6_000, com.fishbot.store.EventRows.timeoutInForce(0L, 15_000L))
+        )
+        // And the size of what the raw zero did, so the line above is a real difference and not a rounding.
+        assertTrue(
+            "a zero taught number collapses the window onto the pause",
+            WaitRebase.rebased(21_000L, 6_000, com.fishbot.store.EventRows.timeoutInForce(0L, 0L)) < 10_000L
+        )
+    }
+
+    @Test
     fun aLearnedWaitIsNotRebasedAgain() {
         // The learner writes from the tap base by construction - learn() caps with ceilingOf(taught, waited) - so its
         // number carries the marker and the pass leaves it alone: 15000 on a 14s step with a 6s pause stays 15 seconds
