@@ -182,4 +182,20 @@ class RowVerdictTest {
         assertNull(v.bar)
         assertEquals(RowVerdict.State.STOPPED, v.state)
     }
+    @Test
+    fun theListDoesNotBorrowTheLedgersOpenRun() {
+        // The ledger's open run has no event on it - the begin line is written before the event is known - so a list
+        // that handed it to every row said «اتقطع قبل ما خلص» about every row while a run was still going. The row's
+        // own card passes null for the same reason, and the row's own interrupted marker still carries a real kill.
+        val home = java.io.File("src/main/java/com/fishbot/ui/HomeActivity.kt").readText()
+        assertFalse(
+            "the list must not read the ledger's open run",
+            home.contains("RunLedger.unfinished(")
+        )
+        assertTrue(
+            "and hands the verdict no unfinished run",
+            home.contains("unfinished = null,")
+        )
+    }
+
 }

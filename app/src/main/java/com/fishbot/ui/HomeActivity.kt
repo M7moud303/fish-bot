@@ -4030,9 +4030,11 @@ class HomeActivity : Activity(), PageHost {
                 setOnClickListener { openEventsListPage() }
             })
         }
-        // One read of the run ledger for the whole list: a row's verdict has to know whether a run
-        // began and never ended, and that is one file, not one read per row.
-        val unfinishedRun = com.fishbot.record.RunLedger.unfinished(this)
+        // The list no longer reads the ledger's open run. The begin line is written before the event is known, so an
+        // open run belongs to no row at all - and handing it to every row made the whole list say «اتقطع قبل ما يخلص»
+        // while a run was still going, including rows that had nothing to do with it. The row's own card passes null
+        // for the same reason, and what is left is the row's own interrupted marker, which is bounded by
+        // interruptedAt > lastRunAt inside RowVerdict.of. A run in progress has its own place: LiveStatus.
         val stampOf: (Long) -> String = { at ->
             java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(at))
         }
@@ -4125,7 +4127,7 @@ class HomeActivity : Activity(), PageHost {
                     text = if (!row.pathTaught) getString(R.string.home_row_no_path)
                     else RowVerdict.of(
                         lastRun = lastRun,
-                        unfinished = unfinishedRun,
+                        unfinished = null,
                         // At least one: lastRunAt says it ran, and the row does not carry how many
                         // times yet. The short form prints no count, so nothing is invented.
                         runs = if (row.lastRunAt > 0L) 1 else 0,
