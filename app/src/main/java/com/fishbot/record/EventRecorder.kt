@@ -938,10 +938,16 @@ object EventRecorder {
                         // Not measured is not fragile: the one press of a session with nothing to compare
                         // against is the normal first step, and calling it fragile would distrust a picture
                         // that was never in doubt. Unmeasured is said on its own line instead.
-                        // The near pair, not the wide one: a fragile step waits for an agreeing look before
-                        // it presses, and that rule was tuned on a pair one frame apart. The wide share is the
+                        //
+                        // The anchor is the measurement, so it is required, not excused: with no anchor `judged` is
+                        // 0f, and `fragile(0f, min)` is true - a share of 0 is >= 0 and below the bar - so the old
+                        // `anchor == null ||` said the same wrong thing twice and every first teach on a fresh setup
+                        // was stored fragile. The page reads this flag straight off the row: it drew the «هش» chip
+                        // and counted the step in «خطوات هشة» while the line under it said «الجزء الثابت: ماتقاسش».
+                        // The near pair, not the wide one: a fragile step waits for an agreeing look before it
+                        // presses, and that rule was tuned on a pair one frame apart. The wide share is the
                         // sentence on the page and nothing else.
-                        fragile = anchor == null || AnchorReading.fragile(judged, STABLE_MIN),
+                        fragile = anchor != null && AnchorReading.fragile(judged, STABLE_MIN),
                         anchorNote = when {
                             // Our own window was in the crop: the picture was refused, and the step
                             // says which window it was, because the two are moved away differently.
