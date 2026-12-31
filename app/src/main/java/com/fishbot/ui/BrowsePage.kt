@@ -1102,7 +1102,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             setTextColor(context.getColor(dev.glasskit.R.color.secondary))
             gravity = android.view.Gravity.CENTER
             // Its own size, not the name's: 18sp is the title's and is not a default to inherit.
-            textSize = 13f
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
             IosTypography.apply(this, Style.CAPTION)
             // The title's side padding, so a long line cannot reach the chevron.
             setPadding(dp(76), dp(6), dp(76), 0)

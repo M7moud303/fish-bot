@@ -592,7 +592,7 @@ class GalleryPage(private val host: PageHost) :
             val head = TextView(context).apply {
                 text = label
                 setTextColor(com.fishbot.ui.PageHeader.LABEL_TEXT)
-                textSize = 13f
+                com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 // The label says its own direction: the column under it is laid out left to right,
                 // and Gravity.END there put the words on the left edge, against his frame.

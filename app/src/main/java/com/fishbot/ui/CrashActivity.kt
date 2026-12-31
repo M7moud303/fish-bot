@@ -23,7 +23,7 @@ class CrashActivity : Activity() {
             setText(text.ifBlank { "لا يوجد نص كراش" })
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.BLACK)
-            textSize = 13f
+            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
             setPadding(32, 96, 32, 32)
             setTextIsSelectable(true)
         }

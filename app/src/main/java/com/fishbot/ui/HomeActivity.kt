@@ -4051,7 +4051,7 @@ class HomeActivity : Activity(), PageHost {
             val run = TextView(this).apply {
                 text = if (pickedHere) "✓" else ""
                 setTextColor(0xFFF7E3AE.toInt())
-                textSize = 13f
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
                 gravity = Gravity.CENTER
                 // The same control as the list's box, at the same size and with the same inset: two sizes
                 // for one control, and the smaller target sat on the card whose own press opens the
@@ -4117,7 +4117,7 @@ class HomeActivity : Activity(), PageHost {
                         stamp = stampOf
                     ).short
                     setTextColor(0xFF7E7E86.toInt())
-                    textSize = 13f
+                    IosTypography.apply(this, IosTypography.Style.CAPTION)
                     gravity = Gravity.END
                     setPadding(0, dp(2), 0, 0)
                 })
@@ -4714,7 +4714,7 @@ class HomeActivity : Activity(), PageHost {
         line.addView(TextView(this).apply {
             text = if (picked) "✓" else ""
             gravity = Gravity.CENTER
-            textSize = 13f
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(0xFF171008.toInt())
             // The box is drawn 24dp square and it was the whole target, so a thumb that missed it by
