@@ -983,7 +983,6 @@ class HomeActivity : Activity(), PageHost {
                 else "قناة التشغيل مقفولة — من صفحة إشعارات التطبيق"
         }
         val bubble = com.fishbot.capture.BubbleControl.isOn(this) && overlayPerm
-        val auto = AutoRecord.autoEnabled(this)
         val monitor = FlowPrefs.monitorOnly(this)
         // The switch reads the value the cell writes, and only that value: the stored choice.
         //
@@ -1031,14 +1030,6 @@ class HomeActivity : Activity(), PageHost {
                     // The config is the record: the runtime flag dies with the process, so a
                     // switch that only set that came back off on every launch.
                     com.fishbot.store.BotConfigLoader.setAutopilot(this, !on)
-                    build()
-                }),
-                "تسجيل تلقائي" to (auto to {
-                    // Read at the press, not from the build. The switch writes the opposite of the
-                    // state it was drawn with, and a page built before the value changed wrote the
-                    // value that was already stored: the press did nothing, and the switch was on
-                    // again the moment the page was rebuilt.
-                    AutoRecord.setAutoEnabled(this, !AutoRecord.autoEnabled(this))
                     build()
                 }),
                 "مراقبة فقط" to (monitor to {
@@ -1221,7 +1212,6 @@ class HomeActivity : Activity(), PageHost {
 
     private fun switchHint(label: String): String? = cellBlocked[label] ?: when (label) {
         "أوتوبايليت" -> "البوت يدوس لوحده"
-        "تسجيل تلقائي" -> "يبدأ لما اللعبة تفتح"
         "مراقبة فقط" -> "البوت يشوف ومش يدوس"
         "الفقاعة العائمة" -> "دايرة تحكم عايمة"
         "الاشعارات" -> "رسايل التطبيق بس"

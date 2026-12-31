@@ -345,8 +345,19 @@ object AutoRecord {
     }
 
     /**
-     * On by default: opening the game starts a session by itself, which is what he asked for. The
-     * switch is there so it can be turned off for good without uninstalling.
+     * The automatic-session choice, stored and honoured by [onForegroundPackage] - and currently with nothing on the
+     * other side of it.
+     *
+     * It used to start a session on the game coming to the front. That session had no target, so it could only ever
+     * end in «no event was chosen — nothing saved», at the cost of a projection, a consent question and a frame every
+     * 340 ms; the automatic path now starts nothing at all when nothing is aimed. The cell that flipped this value
+     * came off the bar with that change, because a switch whose two positions do nothing is worse than no switch.
+     *
+     * Kept, with the stored value and this reader, so the choice is there when the feature has a meaning: record his
+     * play to build steps from later, or drop it for good. Nothing reads it today except [onForegroundPackage]'s first
+     * line, which returns before doing anything either way.
+     *
+     * The default is on, for the device that has never stored either value.
      */
     fun autoEnabled(context: Context): Boolean {
         val p = prefs(context)

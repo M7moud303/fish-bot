@@ -81,7 +81,9 @@ class SwitchesTest {
         val source = File("src/main/java/com/fishbot/ui/HomeActivity.kt").readText()
         val calls = Regex("setAutopilot\\(").findAll(source).count()
         assertEquals("the cell's runtime and config writes, and nothing else", 2, calls)
-        val cell = source.substringAfter("\"أوتوبايليت\"").substringBefore("\"تسجيل تلقائي\"")
+        // The next cell on the row, not the one that used to follow it: the auto-teach cell is off the bar, and
+        // bounding the slice with a label that is no longer there made it the rest of the file.
+        val cell = source.substringAfter("\"أوتوبايليت\"").substringBefore("\"مراقبة فقط\"")
         assertEquals("both writes sit in the cell's own tap", 2, Regex("setAutopilot\\(").findAll(cell).count())
     }
 
