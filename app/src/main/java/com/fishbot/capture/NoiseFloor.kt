@@ -30,6 +30,22 @@ object NoiseFloor {
     /** Enough samples to see a slow animation, few enough to follow a scene that changes. */
     private const val SAMPLES = 40
 
+    /**
+     * The least evidence a floor is built from.
+     *
+     * One idle pair is not a measurement of the screen. A transition or a load is 200-765 on this scale, and the
+     * floor is that times [FACTOR], so a single sample taken while the game was changing raised the bar above every
+     * press that followed: each one read as "changed nothing", the ladder pressed again and waited, and the run
+     * stopped after DEAD_TAPS_TO_STOP saying the press changed nothing while it was working. That is the failure he
+     * is running to test, so below this many samples the answer is [FIXED] - the direction that cannot refuse a
+     * press that worked.
+     *
+     * The run's own clock is reset at its start, and a sample is only taken when more than IDLE_GAP_MS has passed
+     * since the last dispatch, so the first press of a run always lands before this many are in: the first press of
+     * every run is judged by the fixed floor, deliberately.
+     */
+    private const val MIN_SAMPLES = 8
+
     private val recent = ArrayDeque<Int>()
 
     /**
@@ -59,10 +75,13 @@ object NoiseFloor {
         while (recent.size > SAMPLES) recent.removeFirst()
     }
 
-    /** The threshold to compare against: never below [FIXED], never below the measured noise. */
+    /**
+     * The threshold to compare against: never below [FIXED], never below the measured noise - and the fixed floor
+     * until there is enough evidence to measure one at all.
+     */
     @Synchronized
     fun threshold(): Int {
-        if (recent.isEmpty()) return FIXED
+        if (recent.size < MIN_SAMPLES) return FIXED
         var total = 0L
         for (v in recent) total += v
         val mean = total.toDouble() / recent.size

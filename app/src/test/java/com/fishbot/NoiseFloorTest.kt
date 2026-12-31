@@ -39,6 +39,25 @@ class NoiseFloorTest {
     }
 
     @Test
+    fun oneBusySampleDoesNotSetTheFloor() {
+        // A single idle pair taken while the screen was changing - a transition or a load is 200-765 on this scale -
+        // used to set the floor to three times itself, and every press after it then read as "changed nothing": the
+        // ladder pressed again and waited, and the run stopped saying the press changed nothing while it worked.
+        NoiseFloor.observe(300)
+        assertEquals("one sample is not a measurement", NoiseFloor.FIXED, NoiseFloor.threshold())
+        // And the fixed floor holds until there is enough evidence: seven is still one short.
+        NoiseFloor.reset()
+        repeat(7) { NoiseFloor.observe(300) }
+        assertEquals("seven is still under the count", NoiseFloor.FIXED, NoiseFloor.threshold())
+    }
+
+    @Test
+    fun eightQuietSamplesDoSetIt() {
+        repeat(8) { NoiseFloor.observe(20) }
+        assertEquals(60, NoiseFloor.threshold())
+    }
+
+    @Test
     fun theMeasureIsOfRecentFramesOnly() {
         repeat(60) { NoiseFloor.observe(30) }
         assertEquals(40, NoiseFloor.sampleCount())
