@@ -3008,12 +3008,11 @@ class CaptureService : Service() {
         val hour = com.fishbot.record.FlowPrefs.dayStartHour(this)
         val todayKey = com.fishbot.record.TodaySource.dayKey(this)
         val yesterdayKey = com.fishbot.record.PlayBudget.dayKeyAt(now - 24L * 60L * 60L * 1000L, hour)
-        val live = FarmBook.read(this, play.id, runAccountId, todayKey).let { book ->
-            if (book.startedAt > 0L) return@let book
-            FarmBook.read(this, play.id, runAccountId, yesterdayKey)
-                .takeIf { it.startedAt > 0L && now - it.startedAt in 0 until rule.budgetMs }
-                ?: FarmBook.Stored(0, 0L)
-        }
+        val live = FarmBook.adopt(
+            FarmBook.read(this, play.id, runAccountId, todayKey),
+            FarmBook.read(this, play.id, runAccountId, yesterdayKey),
+            now, rule.budgetMs
+        )
         val book = FarmBook.resume(live, now, ceiling, rule.budgetMs)
         if (book.runs >= ceiling) {
             // The app's own ceiling and its own count, and nothing about the game's day. «لفة النهارده

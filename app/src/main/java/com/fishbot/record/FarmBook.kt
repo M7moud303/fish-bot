@@ -41,6 +41,23 @@ object FarmBook {
         return if (inside) Stored(runs, stored.startedAt) else Stored(runs, now)
     }
 
+    /**
+     * Which book a restart inherits: today's, or the one the writer keyed under the day the window started.
+     *
+     * The write keys the book by the day the window STARTED, so a farm begun at 23:50 files its 00:05 round under
+     * yesterday. Reading only today's key found nothing after the boundary passed, handed back a fresh book, and
+     * spent the ceiling twice in one night - on the loop this book exists to bound.
+     *
+     * The older book is adopted only while it is still inside its own budget. That condition is load-bearing:
+     * [resume] keeps the run count after a window is over, so adopting yesterday's book past its budget would
+     * swallow today's ceiling instead of restoring yesterday's.
+     */
+    fun adopt(today: Stored, yesterday: Stored, now: Long, budgetMs: Long): Stored {
+        if (today.startedAt > 0L) return today
+        return yesterday.takeIf { it.startedAt > 0L && now - it.startedAt in 0 until budgetMs }
+            ?: Stored(0, 0L)
+    }
+
     private const val PREFS = "farm_book"
 
     /**
