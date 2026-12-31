@@ -489,7 +489,14 @@ object EventRecorder {
             // here made his stop a no-op - stopAndSaveChecked returns when nothing is active - so a
             // teach that ran long was thrown away with no draft, no line and its markers still on
             // screen. autoStopped is the flag that says why, and the stop that follows saves it.
-            autoStopped = true
+            //
+            // And it said nothing at the moment it happened: from here on every press he made was
+            // dropped in silence, and the only trace was a step count at the end that was shorter than
+            // what he pressed, with no line saying why. [onCeiling] is the one sentence, said once.
+            if (!autoStopped) {
+                autoStopped = true
+                onCeiling?.invoke()
+            }
             return
         }
         // copy() is documented to return null. The result used to be kept and later recycled
@@ -707,6 +714,20 @@ object EventRecorder {
     @Volatile
     @JvmField
     var onTapLanded: (() -> Unit)? = null
+
+    /**
+     * Called once, when the teach hits its own ceiling and stops taking presses.
+     *
+     * [MAX_MS] is six minutes, and reaching it used to be invisible: the recorder went deaf, the
+     * session stayed armed so his stop still saved it, and nothing was said. A long event is taught in
+     * more than six minutes, so the presses after the ceiling were dropped with no word, and the toast
+     * at the end named a step count that was shorter than what he pressed - the one fact he needed to
+     * know was that his last presses were never recorded. Fired from the frame thread, once per
+     * session, and the caller puts the sentence on the main thread.
+     */
+    @Volatile
+    @JvmField
+    var onCeiling: (() -> Unit)? = null
 
     /**
      * Turns the last tap into the account's identity image and returns it, or null when nothing was

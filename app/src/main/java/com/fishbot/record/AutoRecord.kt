@@ -774,6 +774,21 @@ object AutoRecord {
         } else {
             { checkpointSoon(app) }
         }
+        // The teach's own ceiling, said where it happens. Six minutes in, the recorder stops taking
+        // presses and the session stays armed for his stop - and until this line it said nothing, so a
+        // long event was taught for minutes into a recorder that had already gone deaf, and the count
+        // in the toast at the end was the only clue, with no line to read it against.
+        EventRecorder.onCeiling = {
+            com.fishbot.safety.SafetyLog.write(app, "teach: the ceiling stopped the recorder at ${EventRecorder.MAX_MS / 60_000} min")
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(
+                    app,
+                    "التعليم وقف عند " + com.fishbot.ui.Counts.minutes((EventRecorder.MAX_MS / 60_000).toInt()) +
+                        " — الدوسات الجديدة مش بتتسجل. اقفله لو خلصت",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
         LiveStatus.onRecordingStarted(withImages = withImages, automatic = startedAutomatically)
         LiveStatus.onGame(gamePackage(context))
         val account = AccountStore.activeLabel(context)
@@ -1064,6 +1079,7 @@ object AutoRecord {
     /** Stops asking for checkpoints. The draft itself is left exactly where it is. */
     internal fun stopCheckpoints() {
         EventRecorder.onTapLanded = null
+        EventRecorder.onCeiling = null
         synchronized(checkpointLock) {
             checkpointWorker?.shutdown()
             checkpointWorker = null
