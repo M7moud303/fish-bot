@@ -2187,7 +2187,6 @@ class FlowRunner(
             abort(StopWhy.NOTICE)
             return true
         }
-        if (!PopupGate.canDismiss()) return false
         // A sheet that asks for money is not a popup to dismiss. «تم» on it is the confirm, and a run
         // that pressed it bought the next entry with his gems. The gate refuses such a screen too; this
         // is where the refusal becomes a stop with a reason he can act on, instead of a run that waits
@@ -2227,6 +2226,15 @@ class FlowRunner(
             (lastScreenWidth * scaleX).toInt(),
             (lastScreenHeight * scaleY).toInt()
         )
+        // The cap's own words are that past this the screen is the popup, not a step - and until now
+        // nothing said so: the check sat above this line and returned false, so the run went on looking
+        // for a step under a dialog it had already decided not to dismiss, the step timed out, and the
+        // row took the blame for a screen it never reached. Checked here, where it is known that a popup
+        // is actually there, and said in his own sentence: close it by hand and run again.
+        if (popup != null && !PopupGate.canDismiss()) {
+            abort(StopWhy.POPUP_ABOVE)
+            return true
+        }
         // A confirm word that was on screen beside other clickables: the gate refused it on purpose,
         // and the log says so rather than letting a stopped run look like a mystery.
         if (popup == null) {
