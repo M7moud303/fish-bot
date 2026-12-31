@@ -2993,16 +2993,6 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /**
-     * The door to «الأحداث والأوضاع»: its own window over home.
-     *
-     * Home no longer has a page beside it to swipe into, so the events page is opened the way every
-     * other sub-page is - as a window standing on home, closed by the back button or a swipe back.
-     */
-    /**
-     * Every event inside one key, the same shape as the account selector: one full-width row that
-     * opens the whole list in place and folds back when an event is picked. No stacked cards.
-     */
-    /**
      * The four tools, in one card: two rows of two.
      *
      * They are the same four actions the settings page carries - the gallery, the browse tree, the
