@@ -1580,51 +1580,19 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             }
         })
 
-        val switchRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = Surface.row(context)
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-        }
-        switchRow.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(Rows.GAP_DP) }
-        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        val label = TextView(context)
-        label.text = "التشغيل جوه الحدث"
-        label.setTextColor(context.getColor(dev.glasskit.R.color.label))
-        IosTypography.apply(label, Style.BODY)
-        column.addView(label)
-        val warning = TextView(context)
-        warning.text = if (!row.playTaught) playState(row)
-        else if (row.autoPlay) "شغال — البوت بيلعب جوه الحدث بدالك"
-        else "المسار بيوصلك وبس"
-        warning.setTextColor(
-            context.getColor(if (row.autoPlay) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary)
+        root.addView(
+            autoPlaySwitch(
+                label = "التشغيل جوه الحدث",
+                line = if (!row.playTaught) playState(row)
+                else if (row.autoPlay) "شغال — البوت بيلعب جوه الحدث بدالك"
+                else "المسار بيوصلك وبس",
+                on = row.autoPlay,
+                taught = row.playTaught,
+                missing = "علّم خطوات جوه الحدث الأول",
+                onToast = "التشغيل جوه الحدث اتفعّل — ده الجزء اللي بيلعب اللعبة بدالك",
+                offToast = "التشغيل جوه الحدث اتقفل — المسار بيوصلك وبس"
+            ) { wanted -> EventRows.setAutoPlay(context, rowId, wanted, accountId) }
         )
-        IosTypography.apply(warning, Style.CAPTION)
-        column.addView(warning)
-        switchRow.addView(column)
-        val sw = dev.glasskit.GlassSwitch(context)
-        sw.layoutParams = LinearLayout.LayoutParams(dp(62), dp(31)).apply { marginStart = dp(12) }
-        sw.isEnabled = row.playTaught
-        sw.setCheckedQuietly(row.autoPlay)
-        sw.onCheckedChange { wanted ->
-            if (wanted && !row.playTaught) {
-                sw.setCheckedQuietly(false)
-                toast("علّم خطوات جوه الحدث الأول")
-            } else {
-                EventRows.setAutoPlay(context, rowId, wanted, accountId)
-                toast(
-                    if (wanted) "التشغيل جوه الحدث اتفعّل — ده الجزء اللي بيلعب اللعبة بدالك"
-                    else "التشغيل جوه الحدث اتقفل — المسار بيوصلك وبس"
-                )
-                render()
-            }
-        }
-        switchRow.addView(sw)
-        root.addView(switchRow)
 
         // Two presses, like the row's own delete on home. «امسح» there removed a taught event on the
         // first touch and was fixed with an arm and a second press; this door to the same delete never
@@ -1865,6 +1833,51 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             })
         }
 
+        root.addView(
+            autoPlaySwitch(
+                label = "التشغيل جوه الوضع",
+                line = if (!entry.playTaught) "محتاج خطوات متعلمة الأول"
+                else if (entry.autoPlay) "شغال — البوت بيلعب جوه الوضع بدالك"
+                // Not «المسار بيوصلك وبس»: the switch is off and the inside still plays when he presses شغّل,
+                // so the words said the opposite of what happens on every mode he owns.
+                // And the mode that repeats says so. The switch is about the app walking in on its own; the
+                // runs rule is a different fact, and CaptureService enters the farm whenever the mode has one,
+                // without asking autoPlay - so on a dungeon one press plays up to the ceiling on its own, and
+                // nothing else on this page mentioned it.
+                else if (entry.runs != null)
+                    "مش هيمشي لوحده — شغّل بيلعب اللي جوّه وبيكرّره لحد ${entry.runs.ceilingUsed()} لفة"
+                else "مش هيمشي لوحده — أول ما تدوس شغّل بيلعب اللي جوّه",
+                on = entry.autoPlay,
+                taught = entry.playTaught,
+                missing = "علّم خطوات جوه الوضع الأول",
+                onToast = "التشغيل جوه الوضع اتفعّل — ده الجزء اللي بيلعب اللعبة بدالك",
+                offToast = if (entry.runs != null)
+                    "التشغيل جوه الوضع اتقفل — مش هيمشي لوحده، وشغّل بيدك بيلعب اللي جوّه " +
+                        "وبيكرّره لحد ${entry.runs.ceilingUsed()} لفة"
+                else "التشغيل جوه الوضع اتقفل — مش هيمشي لوحده، وشغّل بيدك بيلعب اللي جوّه"
+            ) { wanted -> ModeCatalogue.setAutoPlay(context, modeId, wanted, accountId) }
+        )
+    }
+
+    /**
+     * The «التشغيل جوه ...» switch, one builder for the row page and the mode page.
+     *
+     * The two blocks were copies of each other: same row material, same 62x31 switch, same «علّم ... الأول»
+     * refusal, same render after the write - and only the words and the store differed. Copies drift: one of them
+     * gaining the taught check or losing the render is a switch that lies on one page and not the other, and the
+     * audit's own note for this pair is «one switch». The store stays two, because a row's switch and a mode's are
+     * written into different files; what must not be two is the control.
+     */
+    private fun autoPlaySwitch(
+        label: String,
+        line: String,
+        on: Boolean,
+        taught: Boolean,
+        missing: String,
+        onToast: String,
+        offToast: String,
+        write: (Boolean) -> Unit
+    ): LinearLayout {
         val switchRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1876,54 +1889,35 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         ).apply { topMargin = dp(Rows.GAP_DP) }
         val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        val label = TextView(context)
-        label.text = "التشغيل جوه الوضع"
-        label.setTextColor(context.getColor(dev.glasskit.R.color.label))
-        IosTypography.apply(label, Style.BODY)
-        column.addView(label)
+        val title = TextView(context)
+        title.text = label
+        title.setTextColor(context.getColor(dev.glasskit.R.color.label))
+        IosTypography.apply(title, Style.BODY)
+        column.addView(title)
         val warning = TextView(context)
-        // Said plainly, because this is the part that plays the game for him.
-        warning.text = if (!entry.playTaught) "محتاج خطوات متعلمة الأول"
-        else if (entry.autoPlay) "شغال — البوت بيلعب جوه الوضع بدالك"
-        // Not «المسار بيوصلك وبس»: the switch is off and the inside still plays when he presses شغّل,
-        // so the words said the opposite of what happens on every mode he owns.
-        // And the mode that repeats says so. The switch is about the app walking in on its own; the
-        // runs rule is a different fact, and CaptureService enters the farm whenever the mode has one,
-        // without asking autoPlay - so on a dungeon one press plays up to the ceiling on its own, and
-        // nothing else on this page mentioned it.
-        else if (entry.runs != null)
-            "مش هيمشي لوحده — شغّل بيلعب اللي جوّه وبيكرّره لحد ${entry.runs.ceilingUsed()} لفة"
-        else "مش هيمشي لوحده — أول ما تدوس شغّل بيلعب اللي جوّه"
+        warning.text = line
         warning.setTextColor(
-            context.getColor(
-                if (entry.autoPlay) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary
-            )
+            context.getColor(if (on) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary)
         )
         IosTypography.apply(warning, Style.CAPTION)
         column.addView(warning)
         switchRow.addView(column)
         val sw = dev.glasskit.GlassSwitch(context)
         sw.layoutParams = LinearLayout.LayoutParams(dp(62), dp(31)).apply { marginStart = dp(12) }
-        sw.isEnabled = entry.playTaught
-        sw.setCheckedQuietly(entry.autoPlay)
+        sw.isEnabled = taught
+        sw.setCheckedQuietly(on)
         sw.onCheckedChange { wanted ->
-            if (wanted && !entry.playTaught) {
+            if (wanted && !taught) {
                 sw.setCheckedQuietly(false)
-                toast("علّم خطوات جوه الوضع الأول")
+                toast(missing)
             } else {
-                ModeCatalogue.setAutoPlay(context, modeId, wanted, accountId)
-                toast(
-                    if (wanted) "التشغيل جوه الوضع اتفعّل — ده الجزء اللي بيلعب اللعبة بدالك"
-                    else if (entry.runs != null)
-                        "التشغيل جوه الوضع اتقفل — مش هيمشي لوحده، وشغّل بيدك بيلعب اللي جوّه " +
-                            "وبيكرّره لحد ${entry.runs.ceilingUsed()} لفة"
-                    else "التشغيل جوه الوضع اتقفل — مش هيمشي لوحده، وشغّل بيدك بيلعب اللي جوّه"
-                )
+                write(wanted)
+                toast(if (wanted) onToast else offToast)
                 render()
             }
         }
         switchRow.addView(sw)
-        root.addView(switchRow)
+        return switchRow
     }
 
     /**
