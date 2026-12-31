@@ -53,9 +53,10 @@ class SafetyRefusalLineTest {
     fun theBuildGoesOnTheEndAndOnlyWhenThereIsOne() {
         val line = SafetyCheck.refusalLine("", listOf("marker بتاخد الفوكس"), "0.6(1753)")
         assertTrue(line, line.endsWith(" · بناء 0.6(1753)"))
-        // The sentence a page shows carries no build: it is read on the phone he is holding.
-        val onPage = SafetyCheck.refusalLine("", listOf("marker بتاخد الفوكس"))
-        assertFalse(onPage, onPage.contains("بناء"))
+        // Both doors pass it - the gate he presses and the service's own refusal - so the build is in the sentence he
+        // screenshots. Only a caller that has no build to name leaves it out.
+        val withoutBuild = SafetyCheck.refusalLine("", listOf("marker بتاخد الفوكس"))
+        assertFalse(withoutBuild, withoutBuild.contains("بناء"))
     }
 
     @Test

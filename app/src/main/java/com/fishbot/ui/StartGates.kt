@@ -201,7 +201,14 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         // failure would take away the one file that says what went wrong.
         Say.refuse(
             this,
-            SafetyCheck.refusalLine(if (inSafeMode) SafetyGuard.safeSentence(this) else "", safety.failures)
+            SafetyCheck.refusalLine(
+                if (inSafeMode) SafetyGuard.safeSentence(this) else "",
+                safety.failures,
+                // The build as well, the same three facts the service's own refusal carries: this is the sentence he
+                // actually reads and screenshots - the press on ابدأ - and the build it happened on is the one thing
+                // a sentence read on a phone cannot be asked for later.
+                SafetyCheck.buildTag(this)
+            )
         )
         onFailed()
         return false
