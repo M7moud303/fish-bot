@@ -13,17 +13,25 @@ package com.fishbot.record
 object FarmTurn {
 
     /**
-     * The first farm with rounds left today, or null when every farm is done.
+     * The farm whose turn it is: the one with the fewest rounds so far, among those with rounds left today.
      *
-     * [missing] is the rows that are not on the phone: a farm naming a deleted row is skipped rather than played,
-     * and skipped rather than failing the run at that point. The page says which ones, so the skip is visible
-     * where he can act on it.
+     * Fewest first, and his order breaking a tie. First-with-rounds-left was the obvious rule and it was wrong: both
+     * ceilings default to thirty, so a mode holding three farms played the first one thirty times, closed the mode on
+     * its total, and left the other two on zero - every day, with no number typed anywhere to explain it. Fewest-first
+     * is what makes three farms of thirty a turn: ten each, and a farm with a ceiling of five drops out of the turn by
+     * itself once it is spent.
+     *
+     * [missing] is the rows that are not on the phone: a farm naming a deleted row is skipped rather than played, and
+     * skipped rather than failing the run at that point. The page says which ones, so the skip is visible where he can
+     * act on it.
      */
     fun inTurn(
         farms: List<ModeFarm>,
         done: (String) -> Int,
         missing: (String) -> Boolean = { false }
-    ): ModeFarm? = farms.firstOrNull { !missing(it.rowId) && done(it.rowId) < it.ceiling }
+    ): ModeFarm? = farms
+        .filter { !missing(it.rowId) && done(it.rowId) < it.ceiling }
+        .minByOrNull { done(it.rowId) }
 
     /** The mode's own count for the day: every round played across every farm. */
     fun total(farms: List<ModeFarm>, done: (String) -> Int): Int = farms.sumOf { done(it.rowId) }

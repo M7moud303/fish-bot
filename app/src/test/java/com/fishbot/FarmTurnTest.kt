@@ -14,6 +14,10 @@ import org.junit.Test
  * Each farm has its own limit for the day and the mode has one across all of them. Counting either as the other is
  * the shape that has bitten this app before: a mode that played its full thirty on the first farm and stopped, or one
  * that played ninety because thirty was read per farm and thirty was read again as the mode's.
+ *
+ * And the turn itself: the first farm with rounds left held the turn until it was spent, so with both ceilings
+ * defaulting to thirty a mode of three farms played farm one thirty times and left the others on zero. The turn goes
+ * to the farm with the fewest rounds, which is the only rule that makes a turn out of a list.
  */
 class FarmTurnTest {
 
@@ -27,12 +31,52 @@ class FarmTurnTest {
         return { map[it] ?: 0 }
     }
 
+    /** The farms in the order the turn takes them, until none is in turn. */
+    private fun order(farms: List<ModeFarm>, missing: (String) -> Boolean = { false }): List<String> {
+        val counts = HashMap<String, Int>()
+        val out = ArrayList<String>()
+        while (true) {
+            val next = FarmTurn.inTurn(farms, { counts[it] ?: 0 }, missing) ?: break
+            out.add(next.rowId)
+            counts[next.rowId] = (counts[next.rowId] ?: 0) + 1
+            if (out.size > 200) break
+        }
+        return out
+    }
+
     @Test
-    fun theFirstFarmWithRoundsLeftIsInTurn() {
+    fun theTurnGoesToTheFarmWithTheFewestRounds() {
         assertEquals("row-a", FarmTurn.inTurn(farms, done())?.rowId)
-        assertEquals("row-a", FarmTurn.inTurn(farms, done("row-a" to 1))?.rowId)
-        assertEquals("row-b", FarmTurn.inTurn(farms, done("row-a" to 2))?.rowId)
-        assertEquals("row-b", FarmTurn.inTurn(farms, done("row-a" to 5, "row-b" to 1))?.rowId)
+        assertEquals("row-b", FarmTurn.inTurn(farms, done("row-a" to 1))?.rowId)
+        // A tie goes to his order, and the spent farm drops out by itself.
+        assertEquals("row-a", FarmTurn.inTurn(farms, done("row-a" to 1, "row-b" to 1))?.rowId)
+        assertEquals("row-b", FarmTurn.inTurn(farms, done("row-a" to 2, "row-b" to 1))?.rowId)
+        assertNull(FarmTurn.inTurn(farms, done("row-a" to 2, "row-b" to 3)))
+    }
+
+    @Test
+    fun twoFarmsOfTwoAndThreeTakeTurns() {
+        assertEquals(listOf("row-a", "row-b", "row-a", "row-b", "row-b"), order(farms))
+    }
+
+    @Test
+    fun threeFarmsOfThirtyShareAModeCeilingOfThirty() {
+        val three = listOf(
+            ModeFarm("row-a", ceiling = 30),
+            ModeFarm("row-b", ceiling = 30),
+            ModeFarm("row-c", ceiling = 30)
+        )
+        val counts = HashMap<String, Int>()
+        var total = 0
+        while (!FarmTurn.modeClosed(total, 30)) {
+            val next = FarmTurn.inTurn(three, { counts[it] ?: 0 }) ?: break
+            counts[next.rowId] = (counts[next.rowId] ?: 0) + 1
+            total = FarmTurn.total(three, { counts[it] ?: 0 })
+        }
+        // Ten each, and the mode closes on its own total rather than on the first farm's ceiling.
+        assertEquals(mapOf("row-a" to 10, "row-b" to 10, "row-c" to 10), counts.toMap())
+        assertEquals(30, total)
+        assertTrue(FarmTurn.modeClosed(total, 30))
     }
 
     @Test
@@ -46,6 +90,7 @@ class FarmTurnTest {
     fun aFarmNamingADeletedRowIsSkippedNotPlayed() {
         val missing = { id: String -> id == "row-a" }
         assertEquals("row-b", FarmTurn.inTurn(farms, done(), missing)?.rowId)
+        assertEquals(listOf("row-b", "row-b", "row-b"), order(farms, missing))
         // And a mode whose only farm is gone has nothing in turn, without being called finished.
         val onlyMissing = listOf(ModeFarm("row-a", ceiling = 2))
         assertNull(FarmTurn.inTurn(onlyMissing, done(), missing))
