@@ -1372,8 +1372,9 @@ class HomeActivity : Activity(), PageHost {
                 // from the font's own ascent below, so the size can change without the number
                 // walking off the card.
                 setTextColor(0xFFE6C56B.toInt())
-                textSize = 26f
-                letterSpacing = 0.02f
+                // The same style the gold branch below already used: a number that is a KPI on one path and a
+                // hand-set 26sp on the other is two sizes for one figure.
+                IosTypography.apply(this, Style.KPI_NUMBER)
             } else {
                 setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
                 IosTypography.apply(this, Style.KPI_NUMBER)
@@ -1511,8 +1512,8 @@ class HomeActivity : Activity(), PageHost {
             val value = TextView(this).apply {
                 text = "—"
                 setTextColor(0xFF000000.toInt())
-                // «صغرهم شويه»: 11sp, one step down from 13, with the labels a step down from 11.
-                textSize = 11f
+                // «صغرهم شويه»: one step down from the labels' size, which is what CAPTION is.
+                IosTypography.apply(this, Style.CAPTION)
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 // No extra line padding: the default font padding made the counters' box 46dp tall
@@ -1526,7 +1527,7 @@ class HomeActivity : Activity(), PageHost {
                 // «الخط مطفي»: the labels were near-black on gold and read as grime. 45,32,10 is
                 // still dark, but it reads as ink rather than as a smudge.
                 setTextColor(0xFF2D200A.toInt())
-                textSize = 10f
+                IosTypography.apply(this, Style.CAPTION)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 setPadding(0, dp(1), 0, 0)
@@ -2101,7 +2102,7 @@ class HomeActivity : Activity(), PageHost {
                 door.addView(TextView(this).apply {
                     text = title
                     setTextColor(0xFFFFFFFF.toInt())
-                    textSize = 22f
+                    IosTypography.apply(this, Style.TITLE)
                     setTypeface(typeface, Typeface.BOLD)
                     setShadowLayer(dpf(10).toFloat(), 0f, dpf(2).toFloat(), 0xE6000000.toInt())
                     gravity = android.view.Gravity.CENTER
@@ -3000,90 +3001,6 @@ class HomeActivity : Activity(), PageHost {
      * Home no longer has a page beside it to swipe into, so the events page is opened the way every
      * other sub-page is - as a window standing on home, closed by the back button or a swipe back.
      */
-    /** One selector: a small label, the value it holds right now, and a chevron that turns over. */
-    private fun selectorRow(
-        title: String,
-        value: String,
-        open: Boolean,
-        primary: Boolean = false,
-        iconRes: Int = 0,
-        lit: Boolean = false,
-        onTap: () -> Unit
-    ): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-            // One material for every row: gold stays inside the 303 mark and nowhere else.
-            background = surface()
-            setPadding(dp(16), if (primary) dp(14) else dp(12), dp(16), if (primary) dp(14) else dp(12))
-            // The bar under the three figures is the fourth tile of that row: same height, or the
-            // row stops reading as one rhythm.
-            if (primary) minimumHeight = dp(KPI_HEIGHT_DP)
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
-            setOnClickListener { onTap() }
-        }
-        row.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        if (iconRes != 0) {
-            val holder = android.widget.FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) }
-                setBackgroundResource(
-                    if (lit) com.fishbot.R.drawable.bg_icon_halo_lit
-                    else com.fishbot.R.drawable.bg_icon_halo
-                )
-            }
-            holder.addView(
-                android.widget.ImageView(this).apply {
-                    setImageResource(iconRes)
-                    contentDescription = null
-                    layoutParams = android.widget.FrameLayout.LayoutParams(
-                        dp(18), dp(18), Gravity.CENTER
-                    )
-                }
-            )
-            row.addView(holder)
-        }
-        row.addView(
-            TextView(this).apply {
-                text = title
-                // The header of an open list is a header, not a label: white and bold, so it reads
-                // as the row that opens the list instead of as a thin gold caption.
-                setTextColor(getColor(dev.glasskit.R.color.label))
-                IosTypography.apply(this, if (primary) Style.HEADLINE else Style.CAPTION)
-                if (primary) setTypeface(typeface, Typeface.BOLD)
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dp(10) }
-        )
-        row.addView(
-            TextView(this).apply {
-                text = value
-                setTextColor(getColor(dev.glasskit.R.color.label))
-                IosTypography.apply(
-                    this,
-                    if (primary) Style.HEADLINE else Style.BODY
-                )
-                if (primary) setTypeface(typeface, Typeface.BOLD)
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        row.addView(
-            android.widget.ImageView(this).apply {
-                setImageResource(dev.glasskit.R.drawable.ic_chevron)
-                rotation = if (open) 270f else 90f
-                setColorFilter(getColor(dev.glasskit.R.color.label))
-                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
-            }
-        )
-        return row
-    }
-
     /** One choice inside an open selector. */
     private fun optionRow(text: String, onTap: (() -> Unit)?): LinearLayout {
         val row = LinearLayout(this).apply {
@@ -3172,7 +3089,7 @@ class HomeActivity : Activity(), PageHost {
             } else if (value != null) {
                 t.addView(TextView(this).apply {
                     text = value
-                    textSize = 17f
+                    IosTypography.apply(this, Style.TITLE)
                     setTypeface(typeface, Typeface.BOLD)
                     gravity = android.view.Gravity.CENTER
                     setTextColor(getColor(dev.glasskit.R.color.label))

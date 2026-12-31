@@ -465,7 +465,8 @@ class EventDetailPage(
                 addView(TextView(activity).apply {
                     text = number
                     setTextColor(Color.WHITE)
-                    textSize = 34f
+                    // One of the three figures across the top of the status card: a KPI number, not a hand-set 34.
+                    IosTypography.apply(this, IosTypography.Style.KPI_NUMBER)
                     typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
                 })
