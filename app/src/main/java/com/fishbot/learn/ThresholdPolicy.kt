@@ -79,6 +79,13 @@ object ThresholdPolicy {
         NEVER_FOUND,
         /** Never found, but not tried enough times to say anything. */
         NEVER_TRIED,
+        /**
+         * Never found, and the timeouts waited out the step's own budget: the wait is the suspect, not the picture.
+         *
+         * Its own rule because the two verdicts ask him for opposite things - one to re-teach the picture, one to
+         * give the step more time - and the evidence for this one is on every line of the ledger, in `waited=`.
+         */
+        LATE_TIMEOUT,
         /** Found only through the tree's words, so the picture was never tested. */
         TEXT_ONLY,
         /** Too few real hits to know what normal looks like. */
@@ -107,6 +114,20 @@ object ThresholdPolicy {
             // two misses without a refusal beside them earned the re-teach. If unscored ever starts
             // absorbing refusals, the subtraction belongs in that count, not here.
             val looked = health.misses + health.unscored
+            // Before the re-teach: a step whose timeouts waited out most of its own budget is not a step with a
+            // wrong picture, it is a step with a short wait - the control appeared just after the timeout. The
+            // sentence he read for that was «المشكلة في الصورة مش في الرقم», so he re-taught a picture that was
+            // fine and the step kept timing out. Half the looks or more is the bar: one late timeout beside three
+            // early ones is a picture that is not there, and the count that decides it was in the ledger all along.
+            if (looked > 0 && health.lateTimeouts * 2 >= looked) {
+                return Verdict(
+                    null,
+                    needsRecut = false,
+                    because = "الوقت خلص والخطوة بتظهر بعده — " + com.fishbot.ui.Counts.attempts(health.lateTimeouts) +
+                        " من " + com.fishbot.ui.Counts.attempts(looked) + " استنت لآخر الوقت. زوّد وقت الخطوة بدل ما تعلّمها تاني",
+                    reason = Reason.LATE_TIMEOUT
+                )
+            }
             return if (looked >= MIN_MISSES) {
                 Verdict(
                     null,

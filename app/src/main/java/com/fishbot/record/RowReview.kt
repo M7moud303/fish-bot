@@ -107,6 +107,12 @@ object RowReview {
         event: String,
         steps: List<String> = emptyList(),
         account: String? = null,
+        /**
+         * The wait each step actually runs with, for the late-timeout count. A step that never hit has no p90, so
+         * without this number the count that says "the timeouts ran out of time" is always zero - see
+         * [AttemptHistory.healthOf]. Before [current], because current is the trailing lambda every caller passes.
+         */
+        budget: (String) -> Long = { 0L },
         current: (String) -> Double
     ): Review {
         val forEvent = AttemptHistory.parseAll(ledger).filter { it.event == event }
@@ -116,7 +122,7 @@ object RowReview {
         } else {
             forEvent
         }
-        val health = AttemptHistory.healthOf(scoped)
+        val health = AttemptHistory.healthOf(scoped, budget)
 
         val order = steps.ifEmpty { health.keys.toList() }
         val lines = ArrayList<StepLine>(order.size)

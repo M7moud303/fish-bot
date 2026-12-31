@@ -962,12 +962,18 @@ object AutoRecord {
             val file = RunLedger.file(context)
             if (!file.isFile) return
             val attempts = com.fishbot.learn.AttemptHistory.parseAll(file.readText())
+            // The wait each step runs with, from the row's own steps: it is half the late-timeout floor, and a step
+            // that never hit has no other half.
+            val budgetOf: (String) -> Long = { id ->
+                (row.path + row.play).firstOrNull { it.id == id }
+                    ?.let { com.fishbot.learn.WaitBudget.effective(it) } ?: 0L
+            }
             val health = mapOf(
                 ModeCatalogue.KIND_PATH to com.fishbot.learn.AttemptHistory.healthOf(
-                    attempts.filter { it.event == "rowpath:$rowId" }
+                    attempts.filter { it.event == "rowpath:$rowId" }, budgetOf
                 ),
                 ModeCatalogue.KIND_PLAY to com.fishbot.learn.AttemptHistory.healthOf(
-                    attempts.filter { it.event == "rowplay:$rowId" }
+                    attempts.filter { it.event == "rowplay:$rowId" }, budgetOf
                 )
             )
             for ((kind, steps) in listOf(ModeCatalogue.KIND_PATH to row.path, ModeCatalogue.KIND_PLAY to row.play)) {

@@ -2031,6 +2031,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val ledger = file.readText()
         val steps = ArrayList<String>()
         val current = HashMap<String, Double>()
+        val budget = HashMap<String, Long>()
         val array = event.optJSONArray("steps")
         if (array != null) {
             for (i in 0 until array.length()) {
@@ -2050,6 +2051,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                     com.fishbot.record.MatchThreshold.taught(o.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP))
                 }
                 current[id] = taught
+                // And the wait the run actually gives this step, from the same three numbers readStep resolves:
+                // it is half the late-timeout floor, and a step that never hit has no other half.
+                budget[id] = com.fishbot.learn.WaitBudget.effectiveFor(
+                    o.optLong("timeoutMs", 15000L),
+                    o.optLong("waitMs", 0L),
+                    o.optLong("timeoutOverrideMs", 0L)
+                )
             }
         }
         val review = com.fishbot.record.RowReview.of(
@@ -2060,7 +2068,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             // AccountStore.activeLabel), not null: passing null meant the review could never narrow,
             // so a row played on two accounts was reviewed as one row's history.
             account = AccountStore.label(context, accountId),
-            current = { id -> current[id] ?: 0.0 }
+            current = { id -> current[id] ?: 0.0 },
+            budget = { id -> budget[id] ?: 0L }
         )
         if (review.attempts == 0) return null
         val change = review.changes.firstOrNull()

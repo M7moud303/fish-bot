@@ -301,11 +301,19 @@ object AttemptHistory {
         )
     }
 
-    /** Every step's health from a whole ledger, keyed by step id. */
-    fun healthOf(attempts: List<Attempt>): Map<String, Health> {
+    /**
+     * Every step's health from a whole ledger, keyed by step id.
+     *
+     * [budgetOf] is the wait the step actually runs with ([com.fishbot.learn.WaitBudget.effective]), and it is not
+     * optional decoration: the late-timeout floor is built from the hits' own p90 and from this number, and a step
+     * that never hit has no p90 at all. Without it both terms were 0, the floor became Long.MAX_VALUE, and
+     * [Health.lateTimeouts] could not be anything but 0 - a count that says "no timeout was late" on every step on
+     * his phone, however late they were.
+     */
+    fun healthOf(attempts: List<Attempt>, budgetOf: (String) -> Long = { 0L }): Map<String, Health> {
         val out = LinkedHashMap<String, Health>()
         for ((stepId, group) in attempts.groupBy { it.stepId }) {
-            health(stepId, group)?.let { out[stepId] = it }
+            health(stepId, group, budgetOf(stepId))?.let { out[stepId] = it }
         }
         return out
     }
