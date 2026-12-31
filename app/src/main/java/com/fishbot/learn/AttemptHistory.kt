@@ -163,7 +163,6 @@ object AttemptHistory {
         val textHits: Int = 0,
         val worstHit: Double,
         val bestMiss: Double,
-        val medianHit: Double,
         val lastThreshold: Double,
         /**
          * The 90th percentile of how long this step's hits took to appear, in milliseconds, or 0 when
@@ -197,7 +196,7 @@ object AttemptHistory {
          * Found, but never by its own picture: every hit came through the tree's words.
          *
          * The picture has not been tested at all, so no verdict about it can be drawn from these
-         * attempts - and [worstHit] and [medianHit] are empty on purpose rather than zero-filled.
+         * attempts - and [worstHit] is empty on purpose rather than zero-filled.
          */
         val neverScored: Boolean get() = exactHits == 0
 
@@ -295,7 +294,6 @@ object AttemptHistory {
             // is safe". Zero is the honest answer and every rule below refuses to use it anyway.
             worstHit = pictureHits.firstOrNull() ?: 0.0,
             bestMiss = misses.maxOrNull() ?: 0.0,
-            medianHit = if (pictureHits.isEmpty()) 0.0 else pictureHits[pictureHits.size / 2],
             lastThreshold = evidence.lastOrNull { it.threshold > 0.0 }?.threshold ?: 0.0,
             p90Wait = p90,
             lateTimeouts = late,

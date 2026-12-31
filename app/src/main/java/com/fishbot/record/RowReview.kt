@@ -206,7 +206,6 @@ object RowReview {
         unscored = 0,
         worstHit = 0.0,
         bestMiss = 0.0,
-        medianHit = 0.0,
         lastThreshold = 0.0
     )
 }

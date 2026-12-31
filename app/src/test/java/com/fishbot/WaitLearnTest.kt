@@ -36,7 +36,6 @@ class WaitLearnTest {
         unscored = 0,
         worstHit = 0.9,
         bestMiss = 0.0,
-        medianHit = 0.9,
         lastThreshold = 0.86,
         p90Wait = p90
     )
