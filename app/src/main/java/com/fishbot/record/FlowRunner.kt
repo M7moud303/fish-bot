@@ -764,14 +764,8 @@ class FlowRunner(
     private fun pressBudgetMs(): Long {
         val median = medianGapMs()
         if (median <= 0L) return frameBudgetMs
-        return median.coerceIn(frameBudgetMs, slowGapMs)
+        return median.coerceIn(frameBudgetMs, TimeoutBlame.SLOW_GAP_MS)
     }
-
-    /** How many looks a step needs before its failure can be blamed on the step rather than the phone. */
-    private val minLooksBeforeBlame = 3
-
-    /** The median gap between frames above which the app is not keeping up with the screen. */
-    private val slowGapMs = 600L
 
     /** The last few frame gaps, for the median the timeout blame is read from. */
     private val gaps = LongArray(8)
@@ -3567,7 +3561,7 @@ class FlowRunner(
                 // Unless the phone is the suspect: frames slower than the slow-device line mean the list had
                 // no chance to redraw, and that reading blames nobody - the same guard the timeout path makes.
                 abort(
-                    if (medianGapMs() > slowGapMs) StopWhy.SLOW_DEVICE else StopWhy.WRONG_SELECTION
+                    if (medianGapMs() > TimeoutBlame.SLOW_GAP_MS) StopWhy.SLOW_DEVICE else StopWhy.WRONG_SELECTION
                 )
                 return
             }
@@ -4185,7 +4179,7 @@ class FlowRunner(
                                         // slow-device line mean the screen had no chance to answer, and that
                                         // is the same reading the timeout branch already makes. It blames
                                         // nobody, so it does not bench the row.
-                                        abort(deadTapStop(repeats(step), medianGapMs() > slowGapMs))
+                                        abort(deadTapStop(repeats(step), medianGapMs() > TimeoutBlame.SLOW_GAP_MS))
                                         return
                                     }
                                 }
@@ -4386,7 +4380,7 @@ class FlowRunner(
             // pulled all the way down to timeoutMs is his timeout, not a stale learned value, and blaming
             // the learned number for it sends him to re-teach a step that is fine.
             val lateTimeout = step.waitMs > 0L && WaitBudget.effective(step) > step.timeoutMs
-            if (stepFrames < minLooksBeforeBlame || medianGapMs() > slowGapMs) {
+            if (TimeoutBlame.phoneAtFault(stepFrames, medianGapMs())) {
                 log(
                     "الخطوة ${step.id} أخدت $stepFrames لقطة بس، والفريمات كل " +
                         "${medianGapMs()} ms — ده الموبايل مش الخطوة"
