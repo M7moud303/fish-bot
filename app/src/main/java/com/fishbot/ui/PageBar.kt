@@ -48,7 +48,9 @@ class PageBar(
     /** The run control: a circle wearing the state's word and the state's colour. */
     private val run = TextView(host).apply {
         gravity = Gravity.CENTER
-        textSize = 10f
+        // The app's own caption size, not a 10sp written here: the bar was the last surface with two hand-set sizes,
+        // and the circle it sits in is 44dp - a caption line fits it with room to spare.
+        com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
         setTypeface(typeface, Typeface.BOLD)
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -82,7 +84,7 @@ class PageBar(
             val word = TextView(host).apply {
                 text = slot.label
                 gravity = Gravity.CENTER
-                textSize = 11f
+                com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 isClickable = true
