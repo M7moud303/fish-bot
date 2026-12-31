@@ -895,6 +895,12 @@ class BubbleService : Service() {
      *
      * Nothing happens when the length has not moved: the panel is redrawn on a tick while a session runs, and a
      * window call every tick for a picture that is the same is a layout for nothing.
+     *
+     * Measured with UNSPECIFIED, the spec expandPanel opens with, and that is load-bearing: the panel's background
+     * child is MATCH_PARENT, so an AT_MOST pass lets it fill the screen - the window then becomes a full-height glass
+     * column with the rows at the top, the clamp moves it to the top edge, and the rect published for the tap path
+     * covers the screen, so every press is refused while the panel is open. The length is a fact about this view, and
+     * two modes of measuring it here are two answers.
      */
     private fun relayoutPanel() {
         val wm = windowManager ?: return
@@ -904,7 +910,7 @@ class BubbleService : Service() {
         val width = dp(212)
         v.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST)
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
         val height = v.measuredHeight.coerceAtLeast(dp(80))
         if (pp.width == width && pp.height == height) return
