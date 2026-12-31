@@ -143,6 +143,16 @@ class CaptureService : Service() {
          */
         internal const val LOCK_LINE = "الشاشة اتقفلت — الالتقاط وقف"
 
+        /**
+         * The same lock on Android 15 QPR1 and up, where it is not a pause.
+         *
+         * There the lock ends the projection itself: the session is gone and coming back needs a fresh capture
+         * consent, so unlocking does not resume the run. [LOCK_LINE] is still exactly true on 14 and below, where the
+         * session survived the lock screen and the run only paused - and on those phones this sentence would send him
+         * to grant a permission that was never taken.
+         */
+        internal const val LOCK_ENDED_LINE = "الشاشة اتقفلت — الالتقاط خلص، افتح التطبيق ووافق تاني"
+
         /** Said when the projection ended for a reason that is not the lock: he stopped it, or the system took it. */
         internal const val PROJECTION_GONE_LINE = "الصلاحية اتقفلت — شغّل التسجيل تاني"
 
@@ -203,8 +213,18 @@ class CaptureService : Service() {
          * while the phone is locked is the lock ending the capture. Anything else - he stopped it, another app took
          * it, the status bar chip on Android 15 - is the projection being gone, and that one he has to act on.
          */
-        internal fun projectionStopLine(keyguardLocked: Boolean): String =
-            if (keyguardLocked) LOCK_LINE else PROJECTION_GONE_LINE
+        internal fun projectionStopLine(
+            keyguardLocked: Boolean,
+            sdk: Int = Build.VERSION.SDK_INT
+        ): String = when {
+            // Not the lock: the projection was taken away, and that is his to act on whatever the version.
+            !keyguardLocked -> PROJECTION_GONE_LINE
+            // The lock, on a phone where the lock also ended the session. Said as the ending it is, with the one
+            // thing he can do about it, instead of a pause that unlocking cannot undo.
+            sdk >= 35 -> LOCK_ENDED_LINE
+            // The lock on a phone where the session survived it: the run stopped, and that is all that happened.
+            else -> LOCK_LINE
+        }
 
         /**
          * Said on the page, once, when a frame cannot be written.
@@ -1844,9 +1864,12 @@ class CaptureService : Service() {
     /** Stops a live run because the phone locked, and says so, once. */
     private fun stopForLock() {
         log("projection: the screen locked")
-        noteError(LOCK_LINE)
-        LiveStatus.onRefusal(LOCK_LINE)
-        if (flowRunner != null || modeRunner != null) abortRun(LOCK_LINE) else stopSelf()
+        // The same sentence the projection's own callback uses, from the same function: a lock is one fact, and on 15
+        // it ends the session whether the screen-off broadcast or the callback gets here first.
+        val line = projectionStopLine(keyguardLocked = true)
+        noteError(line)
+        LiveStatus.onRefusal(line)
+        if (flowRunner != null || modeRunner != null) abortRun(line) else stopSelf()
     }
 
     /**
