@@ -2578,6 +2578,8 @@ class HomeActivity : Activity(), PageHost {
     private var backupStatus: android.widget.TextView? = null
     /** The confirm row: hidden until a backup has been read and says what it holds. */
     private var backupConfirm: android.view.View? = null
+    /** The restart offered after a restore, when the settings that read once at launch need one. */
+    private var restartAfterRestore: android.view.View? = null
 
     private fun openBackupPage() {
         if (isFinishing) return
@@ -2649,12 +2651,28 @@ class HomeActivity : Activity(), PageHost {
         // Erasing what is not in the backup is the other half and it is NOT done here: deleting his work is
         // his decision, not ours, and it is destructive. If it is ever built, the way back is the safety
         // backup every restore already takes (ok.safety, named in the line below).
-        val confirm = action("رجّع النسخة دي", "اللي في الملف هيتحط فوق اللي على الموبايل — واللي مش في الملف هيفضل زي ما هو") {
+        val confirm = action(
+            "رجّع النسخة دي",
+            "اللي في الملف هيتحط فوق اللي على الموبايل لو أحدث منه — واللي مش في الملف هيفضل زي ما هو"
+        ) {
             restoreBackup()
         }
         confirm.visibility = android.view.View.GONE
         backupConfirm = confirm
         card.addView(confirm)
+        // Shown only after a restore. The settings come back as files and the process keeps its own copy of
+        // them in memory: reapplyPrefs puts back what can be put back, and what copied a value when it started
+        // needs the app to start again. Offering the restart is the honest half of that - closing the app on
+        // him was the other, and it took the line he was reading with it.
+        val restart = action(
+            "اقفل وافتح التطبيق",
+            "الإعدادات اللي بتتقرا مرة واحدة عند التشغيل بتتغير بعد ما تفتحه تاني"
+        ) {
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+        restart.visibility = android.view.View.GONE
+        restartAfterRestore = restart
+        card.addView(restart)
         val status = android.widget.TextView(this).apply {
             setTextColor(getColor(dev.glasskit.R.color.muted))
             IosTypography.apply(this, Style.CAPTION)
@@ -2796,18 +2814,18 @@ class HomeActivity : Activity(), PageHost {
                     return@runOnUiThread
                 }
                 pendingBackupUri = null
+                // The settings came back as files, and this process has its own copy in memory: without this the
+                // page draws the old numbers over a file that now holds different ones, and the next write saves
+                // them back over the restore. What it cannot reach is said below, with the restart offered.
+                val settings = runCatching { com.fishbot.store.Backup.reapplyPrefs(this) }.getOrDefault(0)
                 // Said once here too, for the same reason the caption says it: a merge read as a wipe is a
                 // page that lies about the rows he is about to play.
-                line.text = "اترجعت ${ok.files} ملف — واللي كان على الموبايل ومش في النسخة فضل زي ما هو. " +
+                line.text = "اترجعت ${ok.files} ملف" +
+                    (if (ok.kept > 0) " · ${ok.kept} ملف عندك أحدث فسبته زي ما هو" else "") +
+                    " — واللي كان على الموبايل ومش في النسخة فضل زي ما هو. " +
+                    (if (settings > 0) "والإعدادات رجعت ($settings). " else "") +
                     "اللي كان على الموبايل اتحفظ في ${ok.safety}"
-                // The settings are read from memory until the process goes, so the restored ones
-                // would not show until the next start anyway - and a page drawing the old values
-                // over a file that now holds different ones is a page that lies. The app closes
-                // itself, with the line above left for the moment before it does.
-                Say.show(this, "خلصت — هقفل التطبيق، افتحه تاني")
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    android.os.Process.killProcess(android.os.Process.myPid())
-                }, 1800L)
+                restartAfterRestore?.visibility = android.view.View.VISIBLE
             }
         }
     }

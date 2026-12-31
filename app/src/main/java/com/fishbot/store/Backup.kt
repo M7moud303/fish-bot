@@ -60,6 +60,12 @@ object Backup {
     /** Top-level files that are a running log rather than a record of anything he taught. */
     private val SKIP_FILES = setOf("log.txt", "log.txt.1", "boot.txt", "last-crash.txt")
 
+    /** The stamp keys a backed-up file can carry, in the order they are read. */
+    private val STAMP_KEYS = listOf("updatedAt", "savedAt", "taughtAt", "at")
+
+    /** The largest file the merge will read to compare stamps. A picture is never read as text. */
+    private const val STAMP_MAX = 2L * 1024L * 1024L
+
     /** The most a restore will take out of one file. Beyond this it is not one of ours. */
     const val MAX_BYTES = 400L * 1024L * 1024L
 
@@ -81,8 +87,11 @@ object Backup {
         }
     }
 
-    /** What a restore wrote, and where the copy of the state before it went. */
-    data class Restored(val files: Int, val safety: String)
+    /**
+     * What a restore wrote, where the copy of the state before it went, and what it left alone because the
+     * phone's copy was newer.
+     */
+    data class Restored(val files: Int, val safety: String, val kept: Int = 0)
 
     // ------------------------------------------------------------------ what goes in
 
@@ -374,6 +383,41 @@ object Backup {
     }
 
     /**
+     * The moment a backed-up file says it was written, or null when it does not say.
+     *
+     * A row carries `updatedAt`, a library entry `taughtAt`, a mode its own stamp - and a picture carries none,
+     * because a picture has no opinion about when it was taken. Null is that honest answer, and it is the reason
+     * [incomingWins] keeps what is on the phone instead of guessing.
+     */
+    fun stampOf(text: String?): Long? {
+        if (text.isNullOrBlank()) return null
+        val json = try {
+            JSONObject(text)
+        } catch (t: Throwable) {
+            return null
+        }
+        for (key in STAMP_KEYS) {
+            val value = json.optLong(key, 0L)
+            if (value > 0L) return value
+        }
+        return null
+    }
+
+    /**
+     * Whether the copy in the backup should go over the copy on the phone.
+     *
+     * A backup is as old as the day it was made, and restoring last week's file onto a phone taught since then put
+     * the older rows over the newer ones - the loss this file exists to prevent, done by its own hand. The incoming
+     * copy wins only when both sides say when they were written and the incoming one is later. Equal is not later,
+     * and a file that does not say when it was written is never put over one that is already there.
+     */
+    fun incomingWins(incoming: String?, existing: String?): Boolean {
+        val mine = stampOf(incoming) ?: return false
+        val theirs = stampOf(existing) ?: return false
+        return mine > theirs
+    }
+
+    /**
      * The manifest a backup carries, from its summary. Pure, so the write/read pair can be checked by hand.
      */
     fun manifestOf(summary: Summary): JSONObject = JSONObject().apply {
@@ -504,6 +548,79 @@ object Backup {
     }
 
     /**
+     * Puts the restored settings into the running process.
+     *
+     * shared_prefs comes back as XML on disk, and the process keeps its own copy in memory. So a restore put the
+     * files back and every screen kept reading the old numbers, with the next write saving them over what had just
+     * been restored - the app looked like it had ignored the restore. This reads the restored files and writes them
+     * into the live instances, so what the page shows and what the next write saves are the restored values.
+     *
+     * What it cannot reach: anything that copied a value at the moment it started - a service's own config, a flag
+     * read once at launch - still holds the old one. That is what the page's restart is for, and the page says so.
+     *
+     * Returns how many settings it put back.
+     */
+    fun reapplyPrefs(context: Context): Int {
+        val dir = File(context.dataDir, "shared_prefs")
+        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".xml") } ?: return 0
+        var applied = 0
+        for (file in files) {
+            val name = file.name.removeSuffix(".xml")
+            val root = try {
+                javax.xml.parsers.DocumentBuilderFactory.newInstance()
+                    .newDocumentBuilder().parse(file).documentElement
+            } catch (t: Throwable) {
+                continue
+            }
+            val edit = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+            val children = root.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? org.w3c.dom.Element ?: continue
+                val key = node.getAttribute("name")
+                if (key.isNullOrEmpty()) continue
+                val text = node.textContent.orEmpty()
+                when (node.tagName) {
+                    "string" -> edit.putString(key, text)
+                    "int" -> edit.putInt(key, text.toIntOrNull() ?: continue)
+                    "long" -> edit.putLong(key, text.toLongOrNull() ?: continue)
+                    "float" -> edit.putFloat(key, text.toFloatOrNull() ?: continue)
+                    "boolean" -> edit.putBoolean(key, text == "true")
+                    "set" -> {
+                        val values = LinkedHashSet<String>()
+                        val items = node.childNodes
+                        for (j in 0 until items.length) {
+                            val item = items.item(j) as? org.w3c.dom.Element ?: continue
+                            values.add(item.textContent.orEmpty())
+                        }
+                        edit.putStringSet(key, values)
+                    }
+                    else -> continue
+                }
+                applied++
+            }
+            // commit, not apply: the restore's own line is drawn after this returns, and a page that says the
+            // settings are back before they are is the same lie in the other direction.
+            edit.commit()
+        }
+        return applied
+    }
+
+    /**
+     * Whether the copy in the zip is newer than the file already at that path.
+     *
+     * Only a `.json` entry is read, and only up to [STAMP_MAX]: a picture is not a document with a date in it, and
+     * reading one as text to find out is both wrong and slow. Anything else answers false, which keeps the phone's
+     * file.
+     */
+    private fun newerInBackup(part: File, target: File, entryName: String): Boolean {
+        if (!entryName.endsWith(".json", ignoreCase = true)) return false
+        if (part.length() > STAMP_MAX || target.length() > STAMP_MAX) return false
+        val mine = runCatching { part.readText() }.getOrNull() ?: return false
+        val theirs = runCatching { target.readText() }.getOrNull() ?: return false
+        return incomingWins(mine, theirs)
+    }
+
+    /**
      * Puts the backup at [uri] on this phone, over what is there.
      *
      * A copy of the current state goes to Downloads first, and a restore that cannot write that copy
@@ -545,6 +662,11 @@ object Backup {
         // alone reach half a megabyte - and the next move on that sentence is to put the before-import
         // copy back over a restore that actually worked.
         var staleBytes = 0L
+        // Entries the merge left alone because the phone's copy was newer. Counted like the stale ones: the manifest
+        // says how much the backup held, not how much a merge of it should write, and reading a kept entry as a
+        // missing one would refuse a restore that worked.
+        var kept = 0
+        var keptBytes = 0L
         val input = context.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("مش قادر أفتح الملف")
         // The accounts folder is in the backup, so the identity files under it are about to be replaced
@@ -597,19 +719,30 @@ object Backup {
                         // [writeBytesAtomic] keeps: a phone that dies mid-restore leaves the old file.
                         val part = File(target.absolutePath + ".restore")
                         FileOutputStream(part).use { out -> zip.copyTo(out, 8192) }
-                        bytes += part.length()
-                        if (bytes > MAX_BYTES) {
+                        val landed = part.length()
+                        // Merge, not overwrite. The incoming copy goes over the phone's only when it says it was
+                        // written later; a picture, a prefs file, or anything else that carries no stamp of its own
+                        // is never put over a file that is already there, because the phone's copy is what its own
+                        // row points at. Nothing is deleted either way: an import adds and replaces, it never removes.
+                        if (target.isFile && !newerInBackup(part, target, entry.name)) {
                             part.delete()
-                            throw IllegalStateException("النسخة دي أكبر من إنها تترجع")
-                        }
-                        if (!part.renameTo(target)) {
-                            target.delete()
-                            if (!part.renameTo(target)) {
+                            kept++
+                            keptBytes += landed
+                        } else {
+                            bytes += landed
+                            if (bytes > MAX_BYTES) {
                                 part.delete()
-                                throw IllegalStateException("مقدرتش أكتب ${target.name}")
+                                throw IllegalStateException("النسخة دي أكبر من إنها تترجع")
                             }
+                            if (!part.renameTo(target)) {
+                                target.delete()
+                                if (!part.renameTo(target)) {
+                                    part.delete()
+                                    throw IllegalStateException("مقدرتش أكتب ${target.name}")
+                                }
+                            }
+                            files++
                         }
-                        files++
                     }
                     entry = zip.nextEntry
                 }
@@ -632,8 +765,8 @@ object Backup {
         // nothing, and he would teach them again believing the backup was whole. Said as a refusal rather
         // than a success, and the sentence names the copy of what is on the phone, because that copy is
         // the way back.
-        val missing = (manifest.files - files - stale).coerceAtLeast(0)
-        val cut = manifest.bytes > 0L && bytes + staleBytes < manifest.bytes
+        val missing = (manifest.files - files - kept - stale).coerceAtLeast(0)
+        val cut = manifest.bytes > 0L && bytes + keptBytes + staleBytes < manifest.bytes
         if (missing > 0 || cut) {
             throw IllegalStateException(
                 (if (missing > 0) {
@@ -643,6 +776,6 @@ object Backup {
                 }) + " اللي كان على الموبايل اتحفظ في $safety"
             )
         }
-        return Restored(files, safety)
+        return Restored(files, safety, kept)
     }
 }
