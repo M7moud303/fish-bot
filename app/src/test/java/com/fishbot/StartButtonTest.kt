@@ -200,6 +200,25 @@ class StartButtonTest {
     }
 
     @Test
+    fun aSpentWarningDoesNotOutrankAGateThatStillRefuses() {
+        // The press that declines the bubble spends its one warning, so this is the ordinary state of a
+        // phone without the overlay permission - and the line under it promised a start over safe mode, an
+        // empty store, an account nobody identified and a shut autopilot. The press then walked past them:
+        // the verdict is read again after the gates, and a START verdict starts the session.
+        val spent = ready().copy(overlay = false, overlayAsked = true)
+        assertEquals(Gates.Opens.SAFETY, Gates.startButton(spent.copy(safeMode = true)).opens)
+        assertEquals(Gates.Opens.TEACH, Gates.startButton(spent.copy(rows = 0, taught = 0)).opens)
+        assertEquals(Gates.Opens.ACCOUNT, Gates.startButton(spent.copy(accountKnown = false)).opens)
+        assertEquals(Gates.Opens.AUTOPILOT, Gates.startButton(spent.copy(autopilot = false)).opens)
+        // The battery's spent line is the same shape and the same rule.
+        val battery = ready().copy(batteryFree = false, batteryAsked = true)
+        assertEquals(Gates.Opens.ACCOUNT, Gates.startButton(battery.copy(accountKnown = false)).opens)
+        // And with nothing refusing, the line is still the one the gate prints on that press.
+        assertEquals(Gates.Opens.START, Gates.startButton(spent).opens)
+        assertTrue(Gates.startButton(spent).subtitle.contains("الإيقاف من الإشعار"))
+    }
+
+    @Test
     fun aLiveSessionIsStoppedByTheSameButton() {
         val b = Gates.startButton(ready().copy(running = true))
         assertEquals("إيقاف", b.title)

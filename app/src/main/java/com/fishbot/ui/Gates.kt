@@ -260,12 +260,6 @@ object Gates {
         // and open a screen. With the spent-overlay line first, the button promised a start and named
         // the notification as the stop control at the exact moment the notification was what was off.
         !state.notifications -> StartButton("ابدأ", "ناقص: الإشعارات — الدوسة بتفتح مكانها", Opens.NOTIFICATIONS)
-        // The screen has been opened once, so the press starts the session and the line says what he
-        // is left without - the same words the gate prints on that press.
-        !state.overlay ->
-            StartButton("ابدأ", "الفقاعة مش هتظهر، والإيقاف من الإشعار", Opens.START)
-        // Durability, not capability: the run plays without it, and what is lost is the guarantee
-        // that the phone will not end it half way.
         // Safe mode refuses the press until a check that actually passes clears it.
         state.safeMode ->
             StartButton("ابدأ", "الوضع الآمن شغال — الدوسة بتعمل فحص الأمان", Opens.SAFETY)
@@ -285,8 +279,6 @@ object Gates {
         state.taught <= 0 -> StartButton("علّم حدث", "الأحداث دي محتاجة مسار — علّم واحد منهم", Opens.TEACH)
         !state.batteryFree && !state.batteryAsked ->
             StartButton("ابدأ", "توفير الطاقة شغال، ممكن يقطع التشغيل في نصه — الدوسة بتفتحه", Opens.BATTERY)
-        !state.batteryFree ->
-            StartButton("ابدأ", "توفير الطاقة شغال — ممكن يقطع التشغيل في نصه", Opens.START)
         // Nothing ticked plays everything, and the line says so: a run over all of them and a run
         // over two of them are the same press, and the only thing that tells them apart is this line.
         // Named like the other five, and last before the selection lines because it is the only one
@@ -304,6 +296,18 @@ object Gates {
             // him is the one thing on the page he did not press. The line says what the press does
             // now, which is to point at the switch he has to press himself.
             StartButton("ابدأ", "الأوتوبايليت مقفول — شغّله من مفتاحه تحت، وبعدها ابدأ", Opens.AUTOPILOT)
+        // The two warnings that no longer refuse, and only now: both are lines over a press that really
+        // starts, so every gate that still refuses has to be asked first. They sat above safe mode, the
+        // rows, the account and the autopilot, and the button then promised a start on a phone that had
+        // none of them open. The overlay one is the common case - the press that declines the bubble
+        // spends it - and under that line the press walked past the rows gate and started a session with
+        // nothing to play, which is the dead session the rows gate exists to stop.
+        !state.overlay ->
+            StartButton("ابدأ", "الفقاعة مش هتظهر، والإيقاف من الإشعار", Opens.START)
+        // Durability, not capability: the run plays without it, and what is lost is the guarantee
+        // that the phone will not end it half way.
+        !state.batteryFree ->
+            StartButton("ابدأ", "توفير الطاقة شغال — ممكن يقطع التشغيل في نصه", Opens.START)
         state.picked.isNotBlank() ->
             StartButton("ابدأ", "هيشغّل «" + state.picked + "» بس", Opens.START)
         state.selected <= 0 ->
