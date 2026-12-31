@@ -194,15 +194,32 @@ object ScreenDiff {
         }
     }
 
-    private fun differs(a: Bitmap, b: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, limit: Int): Boolean {
+    /**
+     * The same comparison, over two blocks of pixels that were read once for the whole box.
+     *
+     * The sample points are the cell's own: [x0] and [y0] step by a third of the cell while they stay
+     * inside it, exactly as the per-cell version did, so this asks about the same pixels and cannot
+     * answer differently. What changed is how those pixels arrive: see [changedCells].
+     */
+    private fun differsBlock(
+        a: IntArray,
+        b: IntArray,
+        stride: Int,
+        x0: Int,
+        y0: Int,
+        x1: Int,
+        y1: Int,
+        limit: Int
+    ): Boolean {
         val stepX = ((x1 - x0) / 3).coerceAtLeast(1)
         val stepY = ((y1 - y0) / 3).coerceAtLeast(1)
         var x = x0
         while (x < x1) {
             var y = y0
             while (y < y1) {
-                val p = a.getPixel(x, y)
-                val q = b.getPixel(x, y)
+                val at = y * stride + x
+                val p = a[at]
+                val q = b[at]
                 val dr = kotlin.math.abs((p shr 16 and 0xFF) - (q shr 16 and 0xFF))
                 val dg = kotlin.math.abs((p shr 8 and 0xFF) - (q shr 8 and 0xFF))
                 val db = kotlin.math.abs((p and 0xFF) - (q and 0xFF))
@@ -367,8 +384,23 @@ object ScreenDiff {
     }
 
 
+    /** How much of one rectangle changed: the cells of the grid that differ, and the cells it covers. */
+    data class BoxChange(val changed: Int, val cells: Int)
+
     /**
-     * Did anything change inside one rectangle, in the frame's own pixels?
+     * The two pixel blocks [changedCells] compares, kept between presses.
+     *
+     * A press is judged once, and the box is the tapped control's own rectangle - a couple of dozen
+     * thousand pixels, not a frame. Allocating two arrays that size on every press is exactly the
+     * churn the frame path already removed for its bitmaps, so they are grown here and reused, and
+     * the lock is what lets the one caller that reads a screen from another thread use the same pair.
+     */
+    private val scratchLock = Any()
+    private var scratchBefore = IntArray(0)
+    private var scratchAfter = IntArray(0)
+
+    /**
+     * Did anything change inside one rectangle, in the frame's own pixels - and how much of it.
      *
      * The tap judgement asks "did the screen change at all", which is the right question for a run
      * that must not repeat a dead tap. It is not the right question for a step that taps something
@@ -376,19 +408,11 @@ object ScreenDiff {
      * not that result. This answers the narrower question, and it is deliberately a separate
      * question rather than a change to [changedCentre]: what a run does about it is a decision, and
      * the reading is not.
-     */
-    fun changedIn(before: Bitmap, after: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int): Boolean =
-        changedCells(before, after, x0, y0, x1, y1).changed > 0
-
-    /** How much of one rectangle changed: the cells of the grid that differ, and the cells it covers. */
-    data class BoxChange(val changed: Int, val cells: Int)
-
-    /**
-     * The same walk as [changedIn], counted instead of stopped at the first differing cell.
      *
-     * The count is what separates a control lighting up across its face from one cell of an animating
-     * rectangle flickering: the first is a landing, the second is not evidence of one. [changedIn] answered the
-     * only question it was asked - "did anything change here" - and one sample point answered yes.
+     * Counted rather than stopped at the first differing cell, because the count is what separates a
+     * control lighting up across its face from one cell of an animating rectangle flickering: the
+     * first is a landing, the second is not evidence of one. The first answer this ever gave was the
+     * one-sample one - "did anything change here" - and one sample point answered yes.
      */
     fun changedCells(before: Bitmap, after: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int): BoxChange {
         if (before.width != after.width || before.height != after.height) return BoxChange(0, 0)
@@ -397,21 +421,69 @@ object ScreenDiff {
         if (w <= 0 || h <= 0) return BoxChange(0, 0)
         val cw = (w / COLS).coerceAtLeast(1)
         val ch = (h / ROWS).coerceAtLeast(1)
-        val limit = NoiseFloor.threshold()
-        var changed = 0
+        // Which cells the box covers, asked once and kept: the block of pixels below is read in one
+        // call per frame, and the block is this answer's bounding rectangle.
+        var firstCol = COLS
+        var lastCol = -1
+        var firstRow = ROWS
+        var lastRow = -1
         var cells = 0
         for (row in 0 until ROWS) {
+            val cy = row * ch
+            if (cy + ch < y0 || cy > y1) continue
             for (col in 0 until COLS) {
                 val cx = col * cw
-                val cy = row * ch
-                if (cx + cw < x0 || cx > x1 || cy + ch < y0 || cy > y1) continue
+                if (cx + cw < x0 || cx > x1) continue
                 cells++
-                val ex = (cx + cw).coerceAtMost(w)
-                val ey = (cy + ch).coerceAtMost(h)
-                if (differs(before, after, cx, cy, ex, ey, limit)) changed++
+                if (col < firstCol) firstCol = col
+                if (col > lastCol) lastCol = col
+                if (row < firstRow) firstRow = row
+                if (row > lastRow) lastRow = row
             }
         }
-        return BoxChange(changed, cells)
+        if (cells == 0) return BoxChange(0, 0)
+        val bx0 = firstCol * cw
+        val by0 = firstRow * ch
+        val bx1 = ((lastCol + 1) * cw).coerceAtMost(w)
+        val by1 = ((lastRow + 1) * ch).coerceAtMost(h)
+        val bw = bx1 - bx0
+        val bh = by1 - by0
+        if (bw <= 0 || bh <= 0) return BoxChange(0, 0)
+        val limit = NoiseFloor.threshold()
+        // One read per frame, not one per cell. The walk below samples nine points inside each cell,
+        // and asked as a getPixel per point it was eighteen JNI calls per cell - a thousand for a
+        // 56-cell control, on every press, to read pixels this block already holds. getPixels takes
+        // the rectangle in one call; the sample points and the comparison are the same ones, so the
+        // count it returns cannot move.
+        //
+        // The two arrays are kept and reused across presses (grown, never shrunk). That is the point
+        // of them, and it is what a later reader will be tempted to simplify back to getPixel: two
+        // reads of a 56-cell box against a thousand calls is not a micro-optimisation, it is the
+        // difference between 1-2ms and tens of microseconds on the thread that judges a press.
+        return synchronized(scratchLock) {
+            val need = bw * bh
+            if (scratchBefore.size < need) {
+                scratchBefore = IntArray(need)
+                scratchAfter = IntArray(need)
+            }
+            val a = scratchBefore
+            val b = scratchAfter
+            before.getPixels(a, 0, bw, bx0, by0, bw, bh)
+            after.getPixels(b, 0, bw, bx0, by0, bw, bh)
+            var changed = 0
+            for (row in firstRow..lastRow) {
+                val cy = row * ch
+                val ey = (cy + ch).coerceAtMost(h)
+                if (cy + ch < y0 || cy > y1) continue
+                for (col in firstCol..lastCol) {
+                    val cx = col * cw
+                    if (cx + cw < x0 || cx > x1) continue
+                    val ex = (cx + cw).coerceAtMost(w)
+                    if (differsBlock(a, b, bw, cx - bx0, cy - by0, ex - bx0, ey - by0, limit)) changed++
+                }
+            }
+            BoxChange(changed, cells)
+        }
     }
     /**
      * Is the screen different enough from the last one scanned that the same search could answer
@@ -444,8 +516,10 @@ object ScreenDiff {
 /**
  * What the press did, from the change the tap check already measured.
  *
- * [ScreenDiff.Result.changed] and [changedInBox] are both already computed on every matched frame - this only
- * says what they mean together, in one place, so the runner is not left comparing a note string.
+ * [ScreenDiff.Result.changed] and the box's own count ([ScreenDiff.changedCells], carried in
+ * [ScreenDiff.BoxChange]) are both measured on every matched frame - this only says what they mean together, in one
+ * place, so the runner is not left comparing a note string. The old comment named `changedInBox`, a boolean that
+ * answered "did anything change in the box" and could not tell a lit control from one flickering cell.
  *
  * A change that covers the screen is not evidence of a wrong press: tapping a row opens a page, and
  * a page opening changes everything. That case is [PressOutcome.LANDED] on purpose, because the next
