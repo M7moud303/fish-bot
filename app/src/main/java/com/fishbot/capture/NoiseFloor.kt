@@ -93,6 +93,16 @@ object NoiseFloor {
     @Synchronized
     fun sampleCount(): Int = recent.size
 
+    /**
+     * Whether [threshold] is a measurement or the fixed floor standing in for one.
+     *
+     * Below [MIN_SAMPLES] the answer is [FIXED] by construction, and a log that printed only the number could not
+     * tell a quiet screen that measured 26 from a run whose first presses were judged by the constant. The press line
+     * writes the number only when this is true, and says nothing when it is not.
+     */
+    @Synchronized
+    fun measured(): Boolean = recent.size >= MIN_SAMPLES
+
     @Synchronized
     fun reset() = recent.clear()
 }

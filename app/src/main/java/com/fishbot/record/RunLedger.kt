@@ -371,17 +371,33 @@ object RunLedger {
          */
         gone: Int = 0,
         /**
-         * How many of the control's own cells changed, how many it covers, and the floor the judgement used.
+         * How many of the control's own cells changed, how many it covers, and how many of them had to.
          *
          * `share=` is the whole screen, so it cannot tell two cells of forty from ten of four hundred - the same
          * share and two different presses. Written when the caller has them, so a line keeps the shape it had.
+         *
+         * `floor=` is a count of cells, not the screen's noise threshold: it is 1 on a one-cell box and 2 on
+         * anything bigger, because that is how many of the box's own cells must change for the press to count as
+         * landed. The number that decides whether a cell changed at all is `noise=` below, and the two are different
+         * questions - a line that read `floor=2` as "the noise floor was measured at 2" was reading the wrong field.
          */
         changed: Int = -1,
         cells: Int = -1,
-        floor: Int = -1
+        floor: Int = -1,
+        /**
+         * The screen's own noise threshold at the moment of the press, or -1 when it was not measured.
+         *
+         * [com.fishbot.capture.NoiseFloor.threshold] is what every cell comparison is judged against, and until this
+         * field existed no line carried it: the decision was made from it at four call sites and written nowhere, so
+         * the number a press was judged by could not be read out of the log at all. -1 means the fixed floor stood in
+         * for a measurement - below eight samples that is the answer by construction - so a quiet screen that really
+         * measured 26 and a run whose first presses were judged by the constant are not the same line.
+         */
+        noise: Int = -1
     ): String = "t=$at press=elsewhere event=${clean(event)} step=${clean(step)} " +
         "box=${clean(box)} share=${String.format(Locale.US, "%.3f", share)} popup=${clean(popup)} gone=$gone" +
-        (if (changed >= 0 && cells >= 0 && floor >= 0) " changed=$changed cells=$cells floor=$floor" else "")
+        (if (changed >= 0 && cells >= 0 && floor >= 0) " changed=$changed cells=$cells floor=$floor" else "") +
+        (if (noise >= 0) " noise=$noise" else "")
 
     /**
      * A seam in the ledger: where a run began, where it ended, or where one was found to have been killed.
@@ -823,9 +839,11 @@ object RunLedger {
         gone: Int = 0,
         changed: Int = -1,
         cells: Int = -1,
-        floor: Int = -1
+        floor: Int = -1,
+        /** The screen's measured noise floor at this press, or -1 when it was not measured. See the line builder. */
+        noise: Int = -1
     ): Boolean = append(
-        context, pressElsewhereLine(at, event, step, box, share, popup, gone, changed, cells, floor)
+        context, pressElsewhereLine(at, event, step, box, share, popup, gone, changed, cells, floor, noise)
     )
 
     /** Queues the start of a run. Same queue and same trim as an attempt: one kind of line, one file. */

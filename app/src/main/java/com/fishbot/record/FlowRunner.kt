@@ -4454,7 +4454,16 @@ class FlowRunner(
                                 // The floor the judgement actually used, not the constant it starts from: on a
                                 // one-cell box the two differ, and a line saying cells=1 floor=2 would read as a
                                 // press that could not land when it did.
-                                floor = com.fishbot.capture.pressFloorFor(atBox.cells)
+                                floor = com.fishbot.capture.pressFloorFor(atBox.cells),
+                                // And the screen's own floor, which is the number every cell was judged against -
+                                // written only when it was measured, because below eight samples threshold() answers
+                                // the fixed 26 by construction and a line saying 26 could not be told from a quiet
+                                // screen that measured it.
+                                noise = if (com.fishbot.capture.NoiseFloor.measured()) {
+                                    com.fishbot.capture.NoiseFloor.threshold()
+                                } else {
+                                    -1
+                                }
                             )
                             // The decision is PressElsewhere's, so it can be tested without a frame.
                             when (val verdict = PressElsewhere.of(gone, popup)) {
