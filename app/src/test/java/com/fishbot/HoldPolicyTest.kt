@@ -23,8 +23,21 @@ class HoldPolicyTest {
         // The failure count benches a broken row after three; a lockout on top of it only delays the retry
         // the count exists to make happen, and leaves him watching a bot that does nothing about it.
         assertEquals(0L, HoldPolicy.holdFor(finishedAt = 0L, lastRunAt = 5_000L))
-        // A finish before the last run is a run after the finish that failed: the day's word is not the record.
-        assertEquals(0L, HoldPolicy.holdFor(finishedAt = 1_000L, lastRunAt = 5_000L))
+        // A run that failed a minute after the finish is that failed run, not the finish.
+        assertEquals(0L, HoldPolicy.holdFor(finishedAt = 1_000L, lastRunAt = 61_000L))
+    }
+
+    @Test
+    fun aCleanFinishWhoseStampIsAFewMillisecondsLaterStillHolds() {
+        // lastRunAt is written when the result is recorded, and markFinished runs first: the finish is a few
+        // milliseconds EARLIER than the last run on every clean finish. A strict comparison answered "not this run"
+        // and the hold never fired at all.
+        val finishedAt = 1_000_000L
+        assertEquals(HoldPolicy.AFTER_DONE_MS, HoldPolicy.holdFor(finishedAt, finishedAt + 3))
+        assertEquals(finishedAt, HoldPolicy.held(finishedAt, finishedAt + 3).from)
+        // And a failed run a minute later is its own run: the hold is not the finish's.
+        assertEquals(HoldPolicy.AFTER_OTHER_MS, HoldPolicy.holdFor(finishedAt, finishedAt + 60_000))
+        assertEquals(finishedAt + 60_000, HoldPolicy.held(finishedAt, finishedAt + 60_000).from)
     }
 
     @Test

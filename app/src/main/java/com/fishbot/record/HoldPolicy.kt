@@ -33,6 +33,21 @@ object HoldPolicy {
     const val AFTER_OTHER_MS = 0L
 
     /**
+     * How far apart two stamps may be and still be the same run's.
+     *
+     * [lastRunAt] is not the run's start: it is written when the result is recorded (EventStore.noteSuccess and
+     * noteFailure), and on the clean-finish path markFinished runs first - so finishedAt is a few milliseconds
+     * BEFORE lastRunAt, and a strict `finishedAt >= lastRunAt` held only when both landed in the same millisecond.
+     * Every clean finish therefore answered AFTER_OTHER_MS and the next scan in the same run offered the event again,
+     * which is the one thing the hold exists to stop.
+     *
+     * A run of the same event that fails after a finish is minutes later, not a second, so a minute separates the
+     * two cases - and the test is strict (`>`), so a finish exactly a minute before a failed run is that failed run
+     * and not this one.
+     */
+    const val SAME_RUN_MS = 60_000L
+
+    /**
      * The hold for an event, from the row's own record rather than the day's word.
      *
      * [finishedAt] is when the event last finished cleanly and does not roll at midnight; [lastRunAt]
@@ -41,7 +56,11 @@ object HoldPolicy {
      * at all, which is the same answer the day-word version gave inside one day.
      */
     fun holdFor(finishedAt: Long, lastRunAt: Long): Long =
-        if (finishedAt > 0 && finishedAt >= lastRunAt) AFTER_DONE_MS else AFTER_OTHER_MS
+        if (isSameRun(finishedAt, lastRunAt)) AFTER_DONE_MS else AFTER_OTHER_MS
+
+    /** Whether a finish and a last run are the same run, within [SAME_RUN_MS]. */
+    fun isSameRun(finishedAt: Long, lastRunAt: Long): Boolean =
+        finishedAt > 0 && finishedAt > lastRunAt - SAME_RUN_MS
 
     /**
      * A hold and the moment it is measured from.
@@ -55,7 +74,7 @@ object HoldPolicy {
 
     /** [holdFor] with its own starting moment: the finish when there is one, the last run otherwise. */
     fun held(finishedAt: Long, lastRunAt: Long): Held {
-        val from = if (finishedAt > 0 && finishedAt >= lastRunAt) finishedAt else lastRunAt
+        val from = if (isSameRun(finishedAt, lastRunAt)) finishedAt else lastRunAt
         return Held(holdFor(finishedAt, lastRunAt), from)
     }
 
