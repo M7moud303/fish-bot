@@ -99,7 +99,7 @@ object Gates {
     }
 
     /** What the one start button does when it is pressed. */
-    enum class Opens { START, STOP, SERVICE, OVERLAY, NOTIFICATIONS, BATTERY, SAFETY, TEACH, AUTOPILOT }
+    enum class Opens { START, STOP, SERVICE, OVERLAY, NOTIFICATIONS, BATTERY, SAFETY, TEACH, AUTOPILOT, ACCOUNT }
 
     /** The one start button's own words: its title, its line, and what a press on it does. */
     data class StartButton(val title: String, val subtitle: String, val opens: Opens)
@@ -194,7 +194,16 @@ object Gates {
          * screen and answered the press with a toast. It is the sixth gate, and the only one that lives
          * on this same page rather than on a system screen.
          */
-        val autopilot: Boolean = true
+        val autopilot: Boolean = true,
+        /**
+         * Whether the account the screen shows has ever been identified there.
+         *
+         * The session refuses to play without it and stops before it presses anything, and it is cleared every
+         * time he moves to another account - so right after he adds or switches one, every other gate open, the
+         * card read «ابدأ» and the press started a run that stopped a second later. It was the one precondition the
+         * session refuses for that this button did not name; the default keeps the older callers starting.
+         */
+        val accountKnown: Boolean = true
     )
 
     /** One row, as the teach press sees it: what it has, and whether the queue drops it. */
@@ -285,6 +294,11 @@ object Gates {
         // does, so turning the switch on is his press and not the app's.
         // Only when the run would really press: with «مراقبة فقط» on, the session films and never presses,
         // so the switch this gate is about has nothing to do with it.
+        // Before the autopilot hint and before every branch that promises a start: this one is a session that
+        // stops before its first press, and its press opens the page whose button teaches the account from the
+        // screen - the same page the stop sentence names.
+        !state.accountKnown ->
+            StartButton("ابدأ", "الحساب مش معروف — الدوسة بتفتح صفحة الحساب", Opens.ACCOUNT)
         !state.autopilot && !state.monitor ->
             // The press no longer opens the switch: a primary button that turns a switch on behind
             // him is the one thing on the page he did not press. The line says what the press does

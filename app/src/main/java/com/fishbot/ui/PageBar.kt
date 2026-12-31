@@ -155,6 +155,8 @@ class PageBar(
         // The autopilot is a switch on this same page, not a system screen: the bar says it is the one
         // thing standing between him and a run.
         Gates.Opens.AUTOPILOT -> "الأوتوبايليت"
+        // The account page, where the account is taught from the screen.
+        Gates.Opens.ACCOUNT -> "الحساب"
         Gates.Opens.START -> "شغّل"
     }
 

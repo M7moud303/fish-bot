@@ -760,6 +760,9 @@ class HomeActivity : Activity(), PageHost {
                 // The sixth gate: with the autopilot off a run cannot press at all, so the button has
                 // to name it instead of starting a session that does nothing.
                 autopilot = com.fishbot.store.BotConfigLoader.load(this).autopilot,
+                // The session's own read, so the button names the stop the press will actually meet: the account
+                // is unknown until it is identified on the screen, and switching account clears it again.
+                accountKnown = com.fishbot.store.AccountStore.identityKnown(this),
                 // And the monitor switch, so the autopilot gate stays out of the way of a session that
                 // films and never presses.
                 monitor = com.fishbot.record.FlowPrefs.monitorOnly(this),
@@ -892,6 +895,13 @@ class HomeActivity : Activity(), PageHost {
                 } else {
                     onBadgeTap()
                 }
+            }
+            Gates.Opens.ACCOUNT -> {
+                // The page the stop sentence names: «اللي البوت شايفه على الشاشة», whose own button teaches the
+                // account from the screen. Opened rather than started, because a session that begins here stops
+                // before it presses anything.
+                closeAnyPageOverHome()
+                openTreePage()
             }
             Gates.Opens.AUTOPILOT -> {
                 // The press does not move the switch any more. It wrote the autopilot on and started

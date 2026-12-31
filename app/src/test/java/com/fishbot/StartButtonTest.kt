@@ -2,6 +2,8 @@ package com.fishbot
 
 import com.fishbot.ui.Gates
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -214,5 +216,23 @@ class StartButtonTest {
         // be cut short.
         val both = ready().copy(safeMode = true, batteryFree = false)
         assertEquals(Gates.Opens.SAFETY, Gates.startButton(both).opens)
+    }
+
+    @Test
+    fun anUnknownAccountIsNamedAndItsPressOpensTheAccountPage() {
+        // The session refuses to play without it and stops before its first press, and switching account clears
+        // it - so every other gate open, the card used to read «ابدأ» and the press started a run that stopped a
+        // second later.
+        val b = Gates.startButton(ready().copy(accountKnown = false))
+        assertEquals("ابدأ", b.title)
+        assertEquals(Gates.Opens.ACCOUNT, b.opens)
+        assertTrue("the line names the account", b.subtitle.contains("الحساب مش معروف"))
+        assertTrue("and says what the press does", b.subtitle.contains("صفحة الحساب"))
+    }
+
+    @Test
+    fun aKnownAccountIsNotABlocker() {
+        // The default and the ready state: nothing is said about the account when it is known.
+        assertFalse(Gates.startButton(ready()).subtitle.contains("الحساب"))
     }
 }
